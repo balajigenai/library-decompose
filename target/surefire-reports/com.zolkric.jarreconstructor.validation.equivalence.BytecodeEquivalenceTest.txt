@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: com.zolkric.jarreconstructor.validation.equivalence.BytecodeEquivalenceTest
--------------------------------------------------------------------------------
-Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.67 s -- in com.zolkric.jarreconstructor.validation.equivalence.BytecodeEquivalenceTest
