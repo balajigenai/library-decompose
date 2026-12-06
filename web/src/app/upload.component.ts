@@ -61,6 +61,13 @@ import { ApiService, UploadOptions, errorText } from './api.service';
         }
       </fieldset>
 
+      <fieldset>
+        <legend>Rename (optional)</legend>
+        <label for="rm">Rename mapping file (.json) <span class="muted small">applied automatically when the job has finished; the original result is kept</span></label>
+        <input id="rm" type="file" accept=".json,application/json" (change)="pickMapping($any($event.target).files?.[0])" />
+        @if (mapping(); as m) { <p class="small">{{ m.name }} will be applied after the job. Format: <span class="mono">{{ '{' }}"packages":[{{ '{' }}"from","to"{{ '}' }}],"classes":[{{ '{' }}"from","to"{{ '}' }}]{{ '}' }}</span>. You can also save one from the Rename tab.</p> }
+      </fieldset>
+
       @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
       <button class="primary" type="submit" [disabled]="busy() || !file()">{{ busy() ? 'Uploading…' : 'Start reconstruction' }}</button>
     </form>
@@ -73,6 +80,7 @@ export class UploadComponent {
   over = signal(false);
   busy = signal(false);
   error = signal('');
+  mapping = signal<File | null>(null);
   // one key per form session: a double click or retry after a timeout returns the same job
   private key = crypto.randomUUID();
   o: UploadOptions = { decompilerStrategy: 'AUTO', buildTool: 'MAVEN', validationEnabled: true, fallbackEnabled: true,
@@ -85,6 +93,12 @@ export class UploadComponent {
     this.file.set(f);
     this.key = crypto.randomUUID();
   }
+  pickMapping(f?: File | null) {
+    this.error.set('');
+    if (!f) { this.mapping.set(null); return; }
+    if (f.size > 256 * 1024) { this.error.set('The rename mapping file is larger than 256 KB.'); return; }
+    this.mapping.set(f);
+  }
   size(b: number) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB'; }
 
   submit() {
@@ -92,7 +106,7 @@ export class UploadComponent {
     if (!f || this.busy()) return;
     this.busy.set(true);
     this.error.set('');
-    this.api.create(f, this.o, this.key).subscribe({
+    this.api.create(f, this.o, this.key, this.mapping()).subscribe({
       next: j => { this.router.navigate(['/jobs', j.jobId]); },
       error: e => { this.error.set(errorText(e)); this.busy.set(false); }
     });

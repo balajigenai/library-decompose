@@ -2,6 +2,8 @@ package com.test.jarreconstructor.job.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -39,6 +41,13 @@ public class JobIntakeService {
 
     public ReconstructionJob submit(String owner, String idempotencyKey, MultipartFile file, JobOptions o,
                                     String licenseBasis, String approvalReference) throws IOException {
+        return submit(owner, idempotencyKey, file, o, licenseBasis, approvalReference, null);
+    }
+
+    /** {@code renameMapping}: optional JSON mapping file, applied automatically once the job has finished. */
+    public ReconstructionJob submit(String owner, String idempotencyKey, MultipartFile file, JobOptions o,
+                                    String licenseBasis, String approvalReference, MultipartFile renameMapping) throws IOException {
+        byte[] mappingJson = readMapping(renameMapping);
         String strategy = o.decompilerStrategy() == null ? "AUTO" : o.decompilerStrategy().toUpperCase(Locale.ROOT);
         if (!STRATEGIES.contains(strategy))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STRATEGY", "decompilerStrategy must be one of " + STRATEGIES);
@@ -69,6 +78,12 @@ public class JobIntakeService {
             throw e;
         }
 
+        if (mappingJson != null) {
+            Path pending = storage.jobDir(publicId).resolve(com.test.jarreconstructor.rename.RenameService.PENDING_FILE);
+            Files.createDirectories(pending.getParent());
+            Files.write(pending, mappingJson);
+        }
+
         ReconstructionJob j = new ReconstructionJob();
         j.id = UUID.randomUUID();
         j.jobId = publicId;
@@ -96,6 +111,26 @@ public class JobIntakeService {
             storage.deleteJob(publicId);
             return jobs.findByOwnerIdAndIdempotencyKey(owner, idempotencyKey).orElseThrow(() -> dup);
         }
+    }
+
+    private static final long MAX_MAPPING_BYTES = 256 * 1024;
+
+    /** Reads and checks the optional rename mapping before anything is stored; a bad mapping is a 400, not a failed job later. */
+    private static byte[] readMapping(MultipartFile f) throws IOException {
+        if (f == null || f.isEmpty()) return null;
+        if (f.getSize() > MAX_MAPPING_BYTES)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_RENAME_MAPPING", "The rename mapping file is larger than 256 KB");
+        byte[] raw = f.getBytes();
+        com.test.jarreconstructor.rename.RenamePlanner.Mapping m;
+        try {
+            m = new com.fasterxml.jackson.databind.ObjectMapper().readValue(raw, com.test.jarreconstructor.rename.RenamePlanner.Mapping.class);
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_RENAME_MAPPING", "The rename mapping file is not valid JSON of the form {packages:[{from,to}], classes:[{from,to}]}");
+        }
+        java.util.List<String> problems = com.test.jarreconstructor.rename.RenamePlanner.check(m);
+        if (!problems.isEmpty())
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_RENAME_MAPPING", "Rename mapping rejected: " + String.join("; ", problems));
+        return raw;
     }
 
     private static String sanitize(String raw) {

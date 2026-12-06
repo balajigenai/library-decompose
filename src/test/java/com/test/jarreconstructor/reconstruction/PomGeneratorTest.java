@@ -58,4 +58,21 @@ class PomGeneratorTest {
         assertTrue(pom.contains("TODO unresolved"));
         assertFalse(pom.contains("<groupId>bundled</groupId>"));
     }
+
+    @Test void bootPomDoesNotListLibrariesTheRepackageStepAddsItself() {
+        var tools = new com.test.jarreconstructor.dependency.model.DependencyRecord("org.springframework.boot", "spring-boot-jarmode-tools", "3.3.4", "NESTED", "FILENAME", "HIGH", "RESOLVED", "e", "compile");
+        var layer = new com.test.jarreconstructor.dependency.model.DependencyRecord("org.springframework.boot", "spring-boot-jarmode-layertools", "3.2.0", "NESTED", "FILENAME", "HIGH", "RESOLVED", "e", "compile");
+        var web = new com.test.jarreconstructor.dependency.model.DependencyRecord("org.springframework", "spring-web", "6.1.13", "NESTED", "FILENAME", "HIGH", "RESOLVED", "e", "compile");
+        String pom = PomGenerator.shipped(c, 21, "3.13.0", List.of(tools, layer, web), "n", new PomGenerator.Boot("3.3.4", "com.acme.App"));
+        assertFalse(pom.contains("spring-boot-jarmode-tools"));
+        assertFalse(pom.contains("spring-boot-jarmode-layertools"));
+        assertTrue(pom.contains("<artifactId>spring-web</artifactId>"));
+        assertTrue(pom.contains("<goal>repackage</goal>"));
+    }
+
+    @Test void withoutTheBootPluginTheLibraryIsListedAsAnyOther() {
+        var tools = new com.test.jarreconstructor.dependency.model.DependencyRecord("org.springframework.boot", "spring-boot-jarmode-tools", "3.3.4", "NESTED", "FILENAME", "HIGH", "RESOLVED", "e", "compile");
+        assertTrue(PomGenerator.shipped(c, 21, "3.13.0", List.of(tools), "n").contains("spring-boot-jarmode-tools"));
+        assertTrue(PomGenerator.shipped(c, 21, "3.13.0", List.of(tools), "n", new PomGenerator.Boot(null, "com.acme.App")).contains("spring-boot-jarmode-tools"));
+    }
 }

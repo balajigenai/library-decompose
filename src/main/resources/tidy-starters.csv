@@ -1,0 +1,77 @@
+# What a Spring Boot starter (or a library) brings with it, for the tidy pom (pom-tidy.xml).
+# Kept by hand for the Spring Boot 3.3 line. It is the main source of error of the tidy pom:
+# an artifact named here is left out of the tidy pom when the starter is chosen, so a wrong line can hide a library.
+# Compare `mvn -o dependency:tree` of pom.xml and pom-tidy.xml after any change. Artifacts not named here are always kept.
+#
+# kind|emits|requires        (BASE: shared by every STARTER and never written; STARTER: written, brings the base; LIBRARY: written)
+# +artifact;artifact;...     (what it brings; groupId:artifactId)
+
+BASE|org.springframework.boot:spring-boot-starter|org.springframework.boot:spring-boot
++org.springframework.boot:spring-boot;org.springframework.boot:spring-boot-autoconfigure
++ch.qos.logback:logback-classic;ch.qos.logback:logback-core
++org.apache.logging.log4j:log4j-to-slf4j;org.apache.logging.log4j:log4j-api;org.slf4j:jul-to-slf4j;org.slf4j:slf4j-api
++jakarta.annotation:jakarta.annotation-api;org.yaml:snakeyaml
++org.springframework:spring-core;org.springframework:spring-jcl;org.springframework:spring-context
++org.springframework:spring-beans;org.springframework:spring-aop;org.springframework:spring-expression
++io.micrometer:micrometer-observation;io.micrometer:micrometer-commons
+
+STARTER|org.springframework.boot:spring-boot-starter-web|org.springframework:spring-webmvc;org.apache.tomcat.embed:tomcat-embed-core
++org.springframework:spring-web;org.springframework:spring-webmvc
++org.apache.tomcat.embed:tomcat-embed-core;org.apache.tomcat.embed:tomcat-embed-el;org.apache.tomcat.embed:tomcat-embed-websocket
++com.fasterxml.jackson.core:jackson-databind;com.fasterxml.jackson.core:jackson-annotations;com.fasterxml.jackson.core:jackson-core
++com.fasterxml.jackson.datatype:jackson-datatype-jdk8;com.fasterxml.jackson.datatype:jackson-datatype-jsr310
++com.fasterxml.jackson.module:jackson-module-parameter-names
+
+STARTER|org.springframework.boot:spring-boot-starter-data-jpa|org.hibernate.orm:hibernate-core;org.springframework.data:spring-data-jpa
++org.hibernate.orm:hibernate-core;org.springframework.data:spring-data-jpa;org.springframework.data:spring-data-commons
++org.springframework:spring-orm;org.springframework:spring-tx;org.springframework:spring-jdbc;org.springframework:spring-aspects
++org.aspectj:aspectjweaver;com.zaxxer:HikariCP
++jakarta.persistence:jakarta.persistence-api;jakarta.transaction:jakarta.transaction-api;org.jboss.logging:jboss-logging
++org.hibernate.common:hibernate-commons-annotations;io.smallrye:jandex;com.fasterxml:classmate;net.bytebuddy:byte-buddy
++org.glassfish.jaxb:jaxb-runtime;org.glassfish.jaxb:jaxb-core;org.glassfish.jaxb:txw2;org.eclipse.angus:angus-activation
++com.sun.istack:istack-commons-runtime;jakarta.inject:jakarta.inject-api;org.antlr:antlr4-runtime
++jakarta.xml.bind:jakarta.xml.bind-api;jakarta.activation:jakarta.activation-api
+
+STARTER|org.springframework.boot:spring-boot-starter-validation|org.hibernate.validator:hibernate-validator
++org.hibernate.validator:hibernate-validator;jakarta.validation:jakarta.validation-api
++org.apache.tomcat.embed:tomcat-embed-el;org.jboss.logging:jboss-logging;com.fasterxml:classmate
+
+STARTER|org.springframework.boot:spring-boot-starter-security|org.springframework.security:spring-security-config;org.springframework.security:spring-security-web
++org.springframework.security:spring-security-config;org.springframework.security:spring-security-core
++org.springframework.security:spring-security-crypto;org.springframework.security:spring-security-web
++org.springframework:spring-web
+
+STARTER|org.springframework.boot:spring-boot-starter-oauth2-resource-server|org.springframework.security:spring-security-oauth2-resource-server
++org.springframework.security:spring-security-config;org.springframework.security:spring-security-core
++org.springframework.security:spring-security-crypto;org.springframework.security:spring-security-web
++org.springframework.security:spring-security-oauth2-resource-server;org.springframework.security:spring-security-oauth2-core
++org.springframework.security:spring-security-oauth2-jose;com.nimbusds:nimbus-jose-jwt;com.github.stephenc.jcip:jcip-annotations
++org.springframework:spring-web
+
+STARTER|org.springframework.boot:spring-boot-starter-actuator|org.springframework.boot:spring-boot-actuator-autoconfigure
++org.springframework.boot:spring-boot-actuator;org.springframework.boot:spring-boot-actuator-autoconfigure
++io.micrometer:micrometer-jakarta9;io.micrometer:micrometer-core
++org.hdrhistogram:HdrHistogram;org.latencyutils:LatencyUtils
+
+LIBRARY|io.micrometer:micrometer-registry-prometheus|io.micrometer:micrometer-registry-prometheus
++io.micrometer:micrometer-core;org.hdrhistogram:HdrHistogram;org.latencyutils:LatencyUtils
++io.prometheus:prometheus-metrics-core;io.prometheus:prometheus-metrics-model;io.prometheus:prometheus-metrics-config
++io.prometheus:prometheus-metrics-tracer-common;io.prometheus:prometheus-metrics-exposition-formats
++io.prometheus:prometheus-metrics-shaded-protobuf
+
+LIBRARY|io.micrometer:micrometer-tracing-bridge-otel|io.micrometer:micrometer-tracing-bridge-otel
++io.micrometer:micrometer-tracing;io.micrometer:micrometer-observation;io.micrometer:micrometer-commons
++io.micrometer:context-propagation;aopalliance:aopalliance
++io.opentelemetry:opentelemetry-api;io.opentelemetry:opentelemetry-context;io.opentelemetry:opentelemetry-sdk
++io.opentelemetry:opentelemetry-sdk-common;io.opentelemetry.semconv:opentelemetry-semconv
++io.opentelemetry:opentelemetry-extension-trace-propagators
++io.opentelemetry.instrumentation:opentelemetry-instrumentation-api;io.opentelemetry.instrumentation:opentelemetry-instrumentation-api-semconv
+
+LIBRARY|io.opentelemetry:opentelemetry-exporter-otlp|io.opentelemetry:opentelemetry-exporter-otlp
++io.opentelemetry:opentelemetry-exporter-otlp-common;io.opentelemetry:opentelemetry-exporter-common
++io.opentelemetry:opentelemetry-exporter-sender-okhttp;io.opentelemetry:opentelemetry-sdk-logs;io.opentelemetry:opentelemetry-sdk-metrics
++io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi;io.opentelemetry:opentelemetry-sdk;io.opentelemetry:opentelemetry-sdk-common
++io.opentelemetry:opentelemetry-api;io.opentelemetry:opentelemetry-context
++com.squareup.okhttp3:okhttp;com.squareup.okio:okio;com.squareup.okio:okio-jvm
++org.jetbrains.kotlin:kotlin-stdlib;org.jetbrains.kotlin:kotlin-stdlib-jdk7;org.jetbrains.kotlin:kotlin-stdlib-jdk8
++org.jetbrains.kotlin:kotlin-stdlib-common;org.jetbrains:annotations

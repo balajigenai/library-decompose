@@ -28,10 +28,18 @@ public final class PomGenerator {
     public static String shipped(Coordinates c, int release, String compilerPluginVersion, List<DependencyRecord> deps,
                                  String note, Boot boot) {
         StringBuilder s = header(c, release, compilerPluginVersion, boot);
-        s.insert(s.indexOf("  <build>"), dependencies(deps, null, true));
+        // The Boot repackage step puts its own jarmode jar into BOOT-INF/lib; listing it as a dependency as well makes the
+        // build fail with "Duplicate library spring-boot-jarmode-tools-<version>.jar".
+        boolean plugin = boot != null && boot.version() != null;
+        List<DependencyRecord> listed = plugin ? deps.stream().filter(d -> !REPACKAGE_ADDED.contains(d.ga())).toList() : deps;
+        s.insert(s.indexOf("  <build>"), dependencies(listed, null, true));
         footer(s, note);
         return s.toString();
     }
+
+    /** Libraries the Spring Boot repackage step adds to the jar itself; they must not be project dependencies. */
+    public static final java.util.Set<String> REPACKAGE_ADDED = java.util.Set.of(
+            "org.springframework.boot:spring-boot-jarmode-tools", "org.springframework.boot:spring-boot-jarmode-layertools");
 
     /**
      * Validation pom: dependencies found in the approved repository plus bundled jars as system-scope files, so

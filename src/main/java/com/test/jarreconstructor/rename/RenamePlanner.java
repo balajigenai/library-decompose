@@ -26,7 +26,15 @@ public final class RenamePlanner {
     }
     public record Move(String from, String to) {}
     public record Change(String path, int replacements) {}
-    public record Plan(List<Move> moves, List<Change> changes, List<String> warnings, List<String> conflicts, Map<String, byte[]> files) {
+    /**
+     * {@code packages}: "old -> new" for every package of the project that changes. {@code retrace}: "old.Fqn -> new.Fqn" for every class whose
+     * fully qualified name changes (the key for reading old stack traces and logs against the renamed project).
+     */
+    public record Plan(List<Move> moves, List<Change> changes, List<String> warnings, List<String> conflicts, Map<String, byte[]> files,
+                       List<String> packages, List<String> retrace) {
+        public Plan(List<Move> moves, List<Change> changes, List<String> warnings, List<String> conflicts, Map<String, byte[]> files) {
+            this(moves, changes, warnings, conflicts, files, List.of(), List.of());
+        }
         public boolean ok() { return conflicts.isEmpty(); }
     }
 
@@ -34,6 +42,7 @@ public final class RenamePlanner {
     private static final Pattern PACKAGE_DECL = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;");
     private static final Pattern IMPORT = Pattern.compile("(?m)^\\s*import\\s+(static\\s+)?([\\w.]+?)(\\.\\*)?\\s*;");
     private static final Pattern BEAN = Pattern.compile("@(Component|Service|Repository|Controller|RestController|Configuration)\\b(?!\\s*\\()");
+    private static final Pattern SERIALIZABLE = Pattern.compile("\\b(Serializable|Externalizable)\\b");
     private static final String[] JAVA_ROOTS = {"src/main/java/", "src/test/java/"};
     private static final Set<String> TEXT_EXT = Set.of("java", "xml", "properties", "yml", "yaml", "json", "txt", "md", "factories", "imports",
             "gradle", "kts", "html", "csv", "sql");
@@ -50,6 +59,21 @@ public final class RenamePlanner {
         Map<String, String> text = new LinkedHashMap<>();
         for (Map.Entry<String, byte[]> e : files.entrySet()) if (isText(e.getKey())) text.put(e.getKey(), new String(e.getValue(), StandardCharsets.UTF_8));
         Map<String, Integer> counts = new LinkedHashMap<>();
+
+        // ---- 0. what the project looked like before anything changes (used for the package check and the retrace list)
+        Map<String, String> originalText = new LinkedHashMap<>(text);
+        Map<String, JavaClass> originalClasses = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : originalText.entrySet()) {
+            JavaClass c = JavaClass.of(e.getKey(), e.getValue(), prefix);
+            if (c != null) originalClasses.put(e.getKey(), c);
+        }
+        for (PackageRename p : mapping.packages()) {
+            String slash = p.from().replace('.', '/') + "/";
+            boolean found = originalClasses.values().stream().anyMatch(c -> c.pkg().equals(p.from()) || c.pkg().startsWith(p.from() + "."))
+                    || files.keySet().stream().anyMatch(f -> f.contains("/" + slash) || f.startsWith(slash));
+            if (!found) conflicts.add("Package not found in this project: " + p.from() + " (no class or resource folder uses it; check the spelling)");
+        }
+        if (!conflicts.isEmpty()) return new Plan(List.of(), List.of(), warnings, conflicts, files);
 
         // ---- 1. packages
         List<PackageRename> pk = new ArrayList<>(mapping.packages());
@@ -130,6 +154,9 @@ public final class RenamePlanner {
                         while (w.find()) if (masked.charAt(w.start()) == ' ') strings++;
                         if (strings > 0) warnings.add(path + ": '" + oldS + "' appears " + strings + "x in a string or comment and was not changed");
                         src = out.toString();
+                        if (own && masked.contains("@Entity") && !masked.contains("@Table"))
+                            warnings.add(path + ": JPA entity without @Table; the default table name and the JPQL entity name follow the class name '"
+                                    + oldS + "' and become '" + newS + "' (add @Table(name=...) / @Entity(name=...) to keep the database unchanged)");
                         if (own && BEAN.matcher(masked).find())
                             warnings.add(path + ": Spring bean name changes from '" + decap(oldS) + "' to '" + decap(newS)
                                     + "' (matters for @Qualifier, @DependsOn and by-name injection)");
@@ -169,6 +196,12 @@ public final class RenamePlanner {
         Set<String> targets = new HashSet<>(files.keySet());
         targets.removeAll(moved.keySet());
         for (String to : moved.values()) if (!targets.add(to)) conflicts.add("Two files would be written to " + to);
+        Map<String, String> byLowerCase = new HashMap<>();
+        for (String t : targets) {
+            String other = byLowerCase.putIfAbsent(t.toLowerCase(Locale.ROOT), t);
+            if (other != null && !other.equals(t))
+                conflicts.add("Two files differ only by letter case (" + other + " and " + t + "); they collide on Windows and macOS");
+        }
         if (!conflicts.isEmpty()) return new Plan(List.of(), List.of(), warnings, conflicts, files);
 
         // ---- 4. result
@@ -182,7 +215,27 @@ public final class RenamePlanner {
         for (Map.Entry<String, String> e : pathMoves.entrySet()) mv.add(new Move(strip(e.getKey(), prefix), strip(e.getValue(), prefix)));
         List<Change> ch = new ArrayList<>();
         for (Map.Entry<String, Integer> e : counts.entrySet()) ch.add(new Change(strip(moved.getOrDefault(e.getKey(), e.getKey()), prefix), e.getValue()));
-        return new Plan(mv, ch, warnings, conflicts, result);
+
+        // ---- 5. package list and retrace (old name -> new name) from the original classes
+        TreeSet<String> pkgs = new TreeSet<>();
+        List<String> retrace = new ArrayList<>();
+        int serializable = 0;
+        for (Map.Entry<String, JavaClass> e : originalClasses.entrySet()) {
+            JavaClass c = e.getValue();
+            String curPkg = mapPackage(c.pkg(), pk);
+            String curFqn = curPkg.isEmpty() ? c.simple() : curPkg + "." + c.simple();
+            String newFqn = (curPkg.isEmpty() ? "" : curPkg + ".") + classMap.getOrDefault(curFqn, c.simple());
+            if (!curPkg.equals(c.pkg())) pkgs.add(c.pkg() + " -> " + curPkg);
+            if (!newFqn.equals(c.fqn())) {
+                retrace.add(c.fqn() + " -> " + newFqn);
+                if (SERIALIZABLE.matcher(mask(originalText.get(e.getKey()))).find()) serializable++;
+            }
+        }
+        Collections.sort(retrace);
+        if (serializable > 0)
+            warnings.add(serializable + " class(es) that implement Serializable change their fully qualified name; data serialized earlier "
+                    + "(sessions, caches, files, queues) will not deserialize into the renamed classes");
+        return new Plan(mv, ch, warnings, conflicts, result, List.copyOf(pkgs), List.copyOf(retrace));
     }
 
     // ---------------------------------------------------------------- helpers
@@ -197,10 +250,20 @@ public final class RenamePlanner {
         Set<String> seenC = new HashSet<>();
         for (ClassRename c : m.classes()) {
             if (c.from() == null || !c.from().contains(".") || !validPackage(c.from())) conflicts.add("Class must be a fully qualified name: " + c.from());
-            if (c.to() == null || !IDENT.matcher(c.to()).matches()) conflicts.add("Invalid class name: " + c.to());
+            if (c.to() != null && c.to().contains("."))
+                conflicts.add("Invalid class name: " + c.to() + ". Enter the new simple name only, without a package (for example "
+                        + c.to().substring(c.to().lastIndexOf('.') + 1) + "). The package is changed by a package rename.");
+            else if (c.to() == null || !IDENT.matcher(c.to()).matches()) conflicts.add("Invalid class name: " + c.to());
             if (c.from() != null && !seenC.add(c.from())) conflicts.add("Class is mapped twice: " + c.from());
         }
         if (m.packages().isEmpty() && m.classes().isEmpty()) conflicts.add("The mapping is empty");
+    }
+
+    /** Checks a mapping on its own (names, duplicates, empty), without looking at a project. Empty list = fine. */
+    public static List<String> check(Mapping m) {
+        List<String> conflicts = new ArrayList<>();
+        validate(m, conflicts);
+        return conflicts;
     }
 
     static boolean validPackage(String p) {

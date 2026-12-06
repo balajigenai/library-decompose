@@ -36,6 +36,47 @@ public class RenameService {
         this.storage = storage; this.maven = maven; this.reports = reports;
     }
 
+    /** Mapping chosen at upload; applied by the worker when the job has finished. */
+    public static final String PENDING_FILE = "rename-on-complete.json";
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(RenameService.class);
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    public Path pendingMapping(String jobId) { return storage.jobDir(jobId).resolve(PENDING_FILE); }
+
+    /** The stored result of an apply (also the automatic one after a job), or null when no rename has been run. */
+    public Map<String, Object> storedPlan(String jobId) throws IOException {
+        Path f = storage.jobDir(jobId).resolve("rename").resolve("plan.json");
+        if (!Files.isRegularFile(f)) return null;
+        return JSON.readValue(f.toFile(), new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {});
+    }
+
+    /**
+     * Applies the mapping chosen at upload, if any, to the finished job. Never throws: a conflict or error is recorded in
+     * rename/plan.json (shown in the Rename tab) and the job result stays as it is.
+     */
+    public void applyPendingAfterJob(String jobId) {
+        Path f = pendingMapping(jobId);
+        if (!Files.isRegularFile(f)) return;
+        Path dir = storage.jobDir(jobId).resolve("rename");
+        try {
+            Map<String, Object> out = apply(jobId, JSON.readValue(f.toFile(), RenamePlanner.Mapping.class), false);
+            out.put("auto", true);
+            Files.createDirectories(dir);
+            reports.write(dir, "plan.json", out);
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            LOG.warn("Automatic rename for {} failed: {}", jobId, e.toString());
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", false); out.put("dryRun", false); out.put("applied", false); out.put("auto", true);
+            out.put("conflicts", java.util.List.of("The rename chosen at upload could not be applied: " + e.getMessage()));
+            out.put("warnings", java.util.List.of()); out.put("moves", java.util.List.of()); out.put("changes", java.util.List.of());
+            out.put("movedFiles", 0); out.put("changedFiles", 0); out.put("replacements", 0);
+            try { Files.createDirectories(dir); reports.write(dir, "plan.json", out); } catch (IOException ignored) { }
+        }
+    }
+
+    public Path retraceFile(String jobId) { return storage.jobDir(jobId).resolve("rename").resolve("retrace.txt"); }
+
     public Path renamedZip(String jobId) { return storage.jobDir(jobId).resolve("rename").resolve("renamed.zip"); }
 
     /** Dry run: what would move, how many replacements per file, warnings and conflicts. Writes nothing. */
@@ -56,11 +97,21 @@ public class RenameService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("packages", mapping.packages()); m.put("classes", mapping.classes());
         reports.write(dir, "mapping.json", m);
+        Files.writeString(retraceFile(jobId), retraceText(jobId, plan), java.nio.charset.StandardCharsets.UTF_8);
         out.put("applied", true);
         out.put("files", plan.files().size());
         if (verify) out.put("verification", verify(dir, plan));
         reports.write(dir, "plan.json", out);
         return out;
+    }
+
+    /** ProGuard-style list "old.Fqn -> new.Fqn", for reading old stack traces and logs against the renamed project. */
+    static String retraceText(String jobId, RenamePlanner.Plan plan) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("# Rename mapping for job ").append(jobId).append(": original name -> new name\n");
+        for (String p : plan.packages()) sb.append("# package ").append(p).append('\n');
+        for (String r : plan.retrace()) sb.append(r).append('\n');
+        return sb.toString();
     }
 
     private Map<String, Object> verify(Path dir, RenamePlanner.Plan plan) throws IOException, InterruptedException {
@@ -94,6 +145,8 @@ public class RenameService {
         m.put("warnings", p.warnings());
         m.put("moves", p.moves());
         m.put("changes", p.changes());
+        m.put("packagesAffected", p.packages());
+        m.put("classesChanged", p.retrace().size());
         m.put("movedFiles", p.moves().size());
         m.put("changedFiles", p.changes().size());
         m.put("replacements", p.changes().stream().mapToInt(RenamePlanner.Change::replacements).sum());

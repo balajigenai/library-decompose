@@ -16,6 +16,7 @@ import com.test.jarreconstructor.job.domain.*;
 import com.test.jarreconstructor.job.repository.*;
 import com.test.jarreconstructor.job.service.JobService;
 import com.test.jarreconstructor.pipeline.ReconstructionPipeline;
+import com.test.jarreconstructor.rename.RenameService;
 import com.test.jarreconstructor.storage.StorageService;
 
 /** Runs one claimed job: wires the pure pipeline to persistence, stage records, cancellation and failure handling. */
@@ -33,12 +34,13 @@ public class JobProcessor {
     private final ValidationReportRepository valRepo;
     private final TransactionTemplate tx;
     private final JarReconProperties props;
+    private final RenameService renamer;
 
     public JobProcessor(JobService jobs, StorageService storage, ReconstructionPipeline pipeline, ClassInventoryRepository classRepo,
                         DependencyInventoryRepository depRepo, ProcessingStageRepository stageRepo, ValidationReportRepository valRepo,
-                        TransactionTemplate tx, JarReconProperties props) {
+                        TransactionTemplate tx, JarReconProperties props, RenameService renamer) {
         this.jobs = jobs; this.storage = storage; this.pipeline = pipeline; this.classRepo = classRepo; this.depRepo = depRepo;
-        this.stageRepo = stageRepo; this.valRepo = valRepo; this.tx = tx; this.props = props;
+        this.stageRepo = stageRepo; this.valRepo = valRepo; this.tx = tx; this.props = props; this.renamer = renamer;
     }
 
     public void process(UUID id) {
@@ -79,6 +81,7 @@ public class JobProcessor {
                     job.originalFilename, storage.jobDir(publicId), opt), hooks);
             closeStage(current, "COMPLETED", null);
             persist(id, out);
+            if (out.status() == JobStatus.COMPLETED || out.status() == JobStatus.PARTIAL_SUCCESS) renamer.applyPendingAfterJob(publicId);
             jobs.finish(id, out.status(), out.message());
             LOG.info("Job {} finished: {}", publicId, out.status());
         } catch (JobExceptions.Cancelled e) {

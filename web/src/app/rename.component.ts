@@ -1,4 +1,4 @@
-import { Component, Input, signal } from '@angular/core';
+import { Component, Input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, RenameMapping, RenamePlan, errorText } from './api.service';
 import { BadgeComponent } from './badge.component';
@@ -36,6 +36,9 @@ interface Row { from: string; to: string; }
           <input [(ngModel)]="r.to" placeholder="Widget" aria-label="New class name" />
           <button (click)="remove(classes, $index)" aria-label="Remove row">✕</button>
         </div>
+        @if (r.to.includes('.')) {
+          <p class="err small" role="alert">Enter the new simple name only (for example {{ r.to.split('.').pop() }}). The package is changed by a package rename.</p>
+        }
       }
       <button (click)="add(classes)">+ Class</button>
 
@@ -55,7 +58,12 @@ interface Row { from: string; to: string; }
       <div class="card">
         <h3>{{ p.applied ? 'Applied' : 'Preview' }}
           <app-badge [value]="p.ok ? 'OK' : 'CONFLICTS'" /></h3>
+        @if (p.auto) { <p class="note small">Applied automatically after the job, using the rename mapping chosen at upload.</p> }
         <p class="small">{{ p.movedFiles }} file(s) moved, {{ p.changedFiles }} file(s) edited, {{ p.replacements }} replacement(s).</p>
+        @if (p.packagesAffected?.length) {
+          <p class="small">{{ p.packagesAffected!.length }} package(s) change, {{ p.classesChanged ?? 0 }} class(es) get a new fully qualified name:</p>
+          <ul class="small mono">@for (k of p.packagesAffected; track k) { <li>{{ k }}</li> }</ul>
+        }
         @if (p.conflicts.length) {
           <p class="err">Conflicts (nothing can be applied until they are resolved):</p>
           <ul>@for (c of p.conflicts; track $index) { <li>{{ c }}</li> }</ul>
@@ -76,12 +84,17 @@ interface Row { from: string; to: string; }
           <p class="small">Rebuild: <app-badge [value]="v.status === 'SUCCESS' ? 'SUCCESS' : 'FAILED'" /> {{ v.status }}
             @if (v.errors) { ({{ v.errors }} compile error(s)) } — {{ v.note }}</p>
         }
-        @if (p.applied) { <button class="primary" (click)="download()">Download renamed project (.zip)</button> }
+        @if (p.applied) {
+          <div class="row-actions">
+            <button class="primary" (click)="download()">Download renamed project (.zip)</button>
+            <button (click)="downloadRetrace()" title="Old name to new name for every renamed class, for reading old stack traces and logs">Download name list (.txt)</button>
+          </div>
+        }
       </div>
     }
   `
 })
-export class RenameComponent {
+export class RenameComponent implements OnInit {
   @Input({ required: true }) jobId = '';
   packages = signal<Row[]>([{ from: '', to: '' }]);
   classes = signal<Row[]>([]);
@@ -92,6 +105,11 @@ export class RenameComponent {
   verify = false;
 
   constructor(private api: ApiService) {}
+
+  /** A rename chosen at upload has already run: show its result. 404 just means nothing has been run yet. */
+  ngOnInit() {
+    this.api.renameStoredPlan(this.jobId).subscribe({ next: p => this.plan.set(p), error: () => {} });
+  }
 
   add(list: typeof this.packages) { list.update(l => [...l, { from: '', to: '' }]); }
   remove(list: typeof this.packages, i: number) { list.update(l => l.filter((_, k) => k !== i)); this.previewed.set(false); }
@@ -120,6 +138,13 @@ export class RenameComponent {
   download() {
     this.api.renameDownload(this.jobId).subscribe({
       next: blob => this.save$(blob, `${this.jobId}-renamed.zip`),
+      error: e => this.error.set(errorText(e))
+    });
+  }
+
+  downloadRetrace() {
+    this.api.renameRetrace(this.jobId).subscribe({
+      next: blob => this.save$(blob, `${this.jobId}-rename-retrace.txt`),
       error: e => this.error.set(errorText(e))
     });
   }

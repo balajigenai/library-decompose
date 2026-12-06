@@ -98,12 +98,13 @@ public class JobController {
             @RequestParam(defaultValue = "0") int maxRepairClasses,
             @RequestParam(required = false) String licenseBasis,
             @RequestParam(required = false) String approvalReference,
+            @RequestPart(value = "renameMapping", required = false) MultipartFile renameMapping,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest req) throws IOException {
         String owner = owners.resolve(req);
         ReconstructionJob j = intake.submit(owner, idempotencyKey, file,
                 new JobOptions(decompilerStrategy, buildTool, validationEnabled, fallbackEnabled, includeNestedJars, repair, maxRepairClasses),
-                licenseBasis, approvalReference);
+                licenseBasis, approvalReference, renameMapping);
         AUDIT.info("event=JOB_CREATED owner={} job={} sha256={} basis={} approval={}", owner, j.jobId, j.fileChecksum,
                 j.licenseBasis, j.approvalReference);
         audit.record(owner, j.jobId, "JOB_CREATED", "sha256=" + j.fileChecksum + " file=" + j.originalFilename + " basis=" + j.licenseBasis
@@ -253,6 +254,28 @@ public class JobController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(j.jobId + "-renamed.zip").build().toString())
                 .contentType(MediaType.parseMediaType("application/zip"))
                 .body(new FileSystemResource(zip));
+    }
+
+    /** Old name -> new name for every renamed class (text file), written when the rename was applied. */
+    @GetMapping("/{jobId}/rename/retrace")
+    public ResponseEntity<Resource> renameRetrace(@PathVariable String jobId, HttpServletRequest req) {
+        ReconstructionJob j = renameReady(jobId, req);
+        Path f = renamer.retraceFile(j.jobId);
+        if (!Files.isRegularFile(f))
+            throw new ApiException(HttpStatus.NOT_FOUND, "NO_RENAME", "No renamed project exists for this job yet");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(j.jobId + "-rename-retrace.txt").build().toString())
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(new FileSystemResource(f));
+    }
+
+    /** The stored result of the rename run for this job (automatic after the job, or applied by hand), 404 when none exists. */
+    @GetMapping("/{jobId}/rename/plan")
+    public Map<String, Object> renameStoredPlan(@PathVariable String jobId, HttpServletRequest req) throws IOException {
+        ReconstructionJob j = renameReady(jobId, req);
+        Map<String, Object> p = renamer.storedPlan(j.jobId);
+        if (p == null) throw new ApiException(HttpStatus.NOT_FOUND, "NO_RENAME", "No rename has been run for this job yet");
+        return p;
     }
 
     private ReconstructionJob renameReady(String jobId, HttpServletRequest req) {

@@ -56,11 +56,40 @@ After each change run `mvn -B package`. If the result no longer compiles, undo t
 - Do not add repositories or download libraries from the internet to fill gaps. Use libraries that are already in your approved local repository.
 - Do not treat the pom as a statement of the original project's design. It is an inventory of what was in the JAR.
 
-## Possible improvements (not implemented)
+## Two poms: `pom.xml` and `pom-tidy.xml`
 
-Listed so they can be discussed, not because they exist:
+Every downloaded project contains two poms.
 
-- group related libraries under version properties in the generated pom;
-- mark entries that look transitive;
-- suggest a BOM or starter when many libraries of one family appear;
-- put test-only libraries in `test` scope when there is evidence.
+| File | What it is |
+|---|---|
+| `pom.xml` | The baseline. One entry per library found in the archive. The platform builds and validates this one. |
+| `pom-tidy.xml` | A shorter **proposal** for your team to verify. The platform does not build or validate it. |
+
+Maven only reads `pom.xml` by default; build the proposal explicitly with `mvn -f pom-tidy.xml ...`.
+
+### How the tidy pom is made
+
+It is built from the same dependency list as `pom.xml` (including corrections set in the dependency editor) and from poms already in your approved local repository. Nothing is downloaded.
+
+- **Spring Boot application whose parent pom and BOM are in the approved repository (mode CONSOLIDATED).** Libraries that a starter brings with it are replaced by that starter, and the starter's comment lists what it replaces. A library is left out, or its version omitted, only when the version the parent manages is known and **equal** to the version in `pom.xml`. If the parent manages a different version, or does not manage the library, the library stays with its version.
+- **Anything else (mode LAYOUT_ONLY).** No library is replaced. The entries are sorted, grouped as "confirmed or high" and "needs checking", versions shared by three or more libraries of one group move into properties named `tidy.<group>.version` (prefixed so no property of the parent is overridden), and the TODO entries are merged into one block.
+- Entries without full coordinates stay as comments, now with the artifact name when it is known. `spring-boot-jarmode-tools` is not listed because the Boot repackage step adds it.
+- The header of the file says which mode was used and why, and lists the checks below.
+
+`reports/tidy-pom.json` records, for every dependency of `pom.xml`, whether it was kept, covered by a named starter or library, left as a TODO, a conflict, a duplicate or excluded.
+
+### What is inferred, not proven
+
+- **Which starters the original author declared.** A JAR cannot show it. The starters are deduced from the libraries present, using a table kept by hand (`src/main/resources/tidy-starters.csv`) for the Spring Boot 3.3 line. If the table names a library a starter does not really bring, the tidy pom lacks that library. Any library the table does not name is simply kept.
+- **That it builds.** The proposal needs the starter poms in your approved local repository to build offline; `pom.xml` does not.
+
+### How the team verifies it
+
+1. Run `mvn -o dependency:tree` for `pom.xml` and `mvn -o -f pom-tidy.xml dependency:tree`, and compare artifacts and versions. Differences are expected only for libraries that appear in `pom.xml` without coordinates (they should show up under their real coordinates in the tidy tree).
+2. Build with `mvn -B package`, start the application and compare it with the original.
+3. Compare the starter list with the original pom inside the JAR (`META-INF/maven/.../pom.xml`). Where they differ, the original wins.
+4. When the team agrees, rename `pom-tidy.xml` to `pom.xml` and keep the old one for reference. Until then, say in your project notes which of the two is authoritative, so they do not drift apart.
+
+### Not done
+
+Pruning libraries the author declared directly, inferring test scope, and building or validating the tidy pom inside the platform.

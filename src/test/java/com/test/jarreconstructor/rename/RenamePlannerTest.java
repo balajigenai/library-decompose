@@ -106,4 +106,58 @@ class RenamePlannerTest {
         assertTrue(m.contains("c"));
         assertFalse(m.contains("x") || m.contains("b") || m.contains("d") || m.contains("e"));
     }
+
+    @Test void bothPomsAreTreatedAsTextSoTheMainClassFollowsARename() {
+        assertTrue(RenamePlanner.isText("pom.xml"));
+        assertTrue(RenamePlanner.isText("pom-tidy.xml"));
+        assertTrue(RenamePlanner.isText("some/folder/pom-tidy.xml"));
+        assertFalse(RenamePlanner.isText("pom-tidy.bak"));
+    }
+
+    @Test void packageThatMatchesNothingStopsThePlan() {
+        Plan p = RenamePlanner.plan(project(), new Mapping(List.of(new PackageRename("com.typo", "org.neu")), List.of()));
+        assertFalse(p.ok());
+        assertTrue(p.conflicts().stream().anyMatch(c -> c.contains("Package not found in this project: com.typo")), p.conflicts().toString());
+    }
+
+    @Test void retraceListsEveryChangedClassAndPackage() {
+        Plan p = RenamePlanner.plan(project(), new Mapping(List.of(new PackageRename("com.old", "org.neu")), List.of(new ClassRename("com.old.Foo", "Widget"))));
+        assertTrue(p.ok(), p.conflicts().toString());
+        assertTrue(p.retrace().contains("com.old.Foo -> org.neu.Widget"), p.retrace().toString());
+        assertTrue(p.retrace().contains("com.old.Bar -> org.neu.Bar"), p.retrace().toString());
+        assertTrue(p.retrace().contains("com.old.sub.Baz -> org.neu.sub.Baz"), p.retrace().toString());
+        assertTrue(p.packages().contains("com.old -> org.neu"), p.packages().toString());
+        assertTrue(p.packages().contains("com.old.sub -> org.neu.sub"), p.packages().toString());
+    }
+
+    @Test void caseOnlyCollisionIsAConflict() {
+        Map<String, byte[]> m = new LinkedHashMap<>();
+        put(m, J + "com/old/Foo.java", "package com.old;\nclass Foo {}\n");
+        put(m, J + "com/old/Bar.java", "package com.old;\nclass Bar {}\n");
+        Plan p = RenamePlanner.plan(m, new Mapping(List.of(), List.of(new ClassRename("com.old.Foo", "bar"))));
+        assertFalse(p.ok());
+        assertTrue(p.conflicts().stream().anyMatch(c -> c.contains("letter case")), p.conflicts().toString());
+    }
+
+    @Test void serializableAndJpaEntityWarnings() {
+        Map<String, byte[]> m = new LinkedHashMap<>();
+        put(m, J + "com/old/Cart.java", "package com.old;\nimport java.io.Serializable;\nclass Cart implements Serializable {}\n");
+        put(m, J + "com/old/User.java", "package com.old;\n@Entity\nclass User {}\n");
+        Plan p = RenamePlanner.plan(m, new Mapping(List.of(new PackageRename("com.old", "com.neu")), List.of(new ClassRename("com.old.User", "Account"))));
+        assertTrue(p.ok(), p.conflicts().toString());
+        assertTrue(p.warnings().stream().anyMatch(w -> w.contains("implement Serializable")), p.warnings().toString());
+        assertTrue(p.warnings().stream().anyMatch(w -> w.contains("JPA entity without @Table")), p.warnings().toString());
+    }
+
+    @Test void qualifiedNewClassNameGetsAClearMessage() {
+        Plan p = RenamePlanner.plan(project(), new Mapping(List.of(), List.of(new ClassRename("com.old.Foo", "com.neu.Widget"))));
+        assertFalse(p.ok());
+        assertTrue(p.conflicts().stream().anyMatch(c -> c.contains("simple name only") && c.contains("Widget")), p.conflicts().toString());
+    }
+
+    @Test void checkValidatesAMappingWithoutAProject() {
+        assertTrue(RenamePlanner.check(new Mapping(List.of(new PackageRename("com.old", "com.neu")), List.of())).isEmpty());
+        assertFalse(RenamePlanner.check(new Mapping(List.of(), List.of())).isEmpty());
+        assertFalse(RenamePlanner.check(new Mapping(List.of(new PackageRename("com.old", "1bad")), List.of())).isEmpty());
+    }
 }

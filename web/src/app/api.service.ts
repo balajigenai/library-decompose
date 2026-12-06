@@ -30,6 +30,7 @@ export interface RenamePlan {
   ok: boolean; dryRun: boolean; applied?: boolean; conflicts: string[]; warnings: string[];
   moves: { from: string; to: string }[]; changes: { path: string; replacements: number }[];
   movedFiles: number; changedFiles: number; replacements: number;
+  auto?: boolean; packagesAffected?: string[]; classesChanged?: number;
   verification?: { status: string; errors?: number; note?: string };
 }
 export interface UploadOptions {
@@ -70,7 +71,7 @@ export class ApiService {
   private http = inject(HttpClient);
   private base = '/api/v1/jobs';
 
-  create(file: File, o: UploadOptions, idempotencyKey: string): Observable<JobCreated> {
+  create(file: File, o: UploadOptions, idempotencyKey: string, renameMapping?: File | null): Observable<JobCreated> {
     const f = new FormData();
     f.append('file', file, file.name);
     f.append('decompilerStrategy', o.decompilerStrategy);
@@ -82,6 +83,7 @@ export class ApiService {
     if (o.maxRepairClasses > 0) f.append('maxRepairClasses', String(o.maxRepairClasses));
     if (o.licenseBasis) f.append('licenseBasis', o.licenseBasis);
     if (o.approvalReference) f.append('approvalReference', o.approvalReference);
+    if (renameMapping) f.append('renameMapping', renameMapping, renameMapping.name);
     return this.http.post<JobCreated>(this.base, f, { headers: { 'Idempotency-Key': idempotencyKey } });
   }
   list(page: number, size = 20, status = '', q = '') {
@@ -104,6 +106,8 @@ export class ApiService {
   alternate(id: string, path: string, engine: string) { return this.http.get<AlternateSource>(`${this.base}/${id}/source/alternate`, { params: { path, engine } }); }
   renamePreview(id: string, m: RenameMapping) { return this.http.post<RenamePlan>(`${this.base}/${id}/rename/preview`, m); }
   renameApply(id: string, m: RenameMapping, verify: boolean) { return this.http.post<RenamePlan>(`${this.base}/${id}/rename`, m, { params: { verify } }); }
+  renameRetrace(id: string) { return this.http.get(`${this.base}/${id}/rename/retrace`, { responseType: 'blob' }); }
+  renameStoredPlan(id: string) { return this.http.get<RenamePlan>(`${this.base}/${id}/rename/plan`); }
   renameDownload(id: string) { return this.http.get(`${this.base}/${id}/rename/download`, { responseType: 'blob' }); }
   stages(id: string) { return this.http.get<StageItem[]>(`${this.base}/${id}/stages`); }
   source(id: string, path: string) { return this.http.get(`${this.base}/${id}/source`, { params: { path }, responseType: 'text' }); }

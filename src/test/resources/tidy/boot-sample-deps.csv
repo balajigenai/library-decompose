@@ -1,0 +1,120 @@
+# groupId|artifactId|version|scope|confidence|method|resolution|type|evidence  (empty group = no coordinates)
+# Dependency list of a real Spring Boot 3.3.4 fat JAR, application coordinates removed. Used by TidyPomGeneratorTest.
+org.springframework.boot|spring-boot|3.3.4|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework.boot|spring-boot-autoconfigure|3.3.4|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+ch.qos.logback|logback-classic|1.5.8|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+ch.qos.logback|logback-core|1.5.8|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.apache.logging.log4j|log4j-to-slf4j|2.23.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.apache.logging.log4j|log4j-api|2.23.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.slf4j|jul-to-slf4j|2.0.16|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+jakarta.annotation|jakarta.annotation-api|2.1.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.yaml|snakeyaml|2.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml.jackson.core|jackson-databind|2.17.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml.jackson.core|jackson-annotations|2.17.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml.jackson.core|jackson-core|2.17.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml.jackson.datatype|jackson-datatype-jdk8|2.17.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml.jackson.datatype|jackson-datatype-jsr310|2.17.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml.jackson.module|jackson-module-parameter-names|2.17.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.apache.tomcat.embed|tomcat-embed-core|10.1.30|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.apache.tomcat.embed|tomcat-embed-websocket|10.1.30|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework|spring-web|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-beans|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-webmvc|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-aop|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-context|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-expression|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.aspectj|aspectjweaver|1.9.22.1|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+com.zaxxer|HikariCP|5.1.0|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.springframework|spring-jdbc|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.hibernate.orm|hibernate-core|6.5.3.Final|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+jakarta.persistence|jakarta.persistence-api|3.1.0|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+jakarta.transaction|jakarta.transaction-api|2.0.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.jboss.logging|jboss-logging|3.5.3.Final|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.hibernate.common|hibernate-commons-annotations|6.0.6.Final|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.smallrye|jandex|3.1.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.fasterxml|classmate|1.7.0|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+net.bytebuddy|byte-buddy|1.14.19|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.glassfish.jaxb|jaxb-runtime|4.0.5|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.glassfish.jaxb|jaxb-core|4.0.5|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.eclipse.angus|angus-activation|2.0.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.glassfish.jaxb|txw2|4.0.5|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.sun.istack|istack-commons-runtime|4.1.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+jakarta.inject|jakarta.inject-api|2.0.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.antlr|antlr4-runtime|4.13.0|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.springframework.data|spring-data-jpa|3.3.4|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.springframework.data|spring-data-commons|3.3.4|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.springframework|spring-orm|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-tx|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-aspects|6.1.13|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.apache.tomcat.embed|tomcat-embed-el|10.1.30|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.hibernate.validator|hibernate-validator|8.0.1.Final|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+jakarta.validation|jakarta.validation-api|3.0.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.springframework.boot|spring-boot-actuator-autoconfigure|3.3.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.boot|spring-boot-actuator|3.3.4|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-observation|1.13.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-commons|1.13.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-jakarta9|1.13.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-config|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-core|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-crypto|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-oauth2-resource-server|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-oauth2-core|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-oauth2-jose|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+com.nimbusds|nimbus-jose-jwt|9.37.3|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+com.github.stephenc.jcip|jcip-annotations|1.0-1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.postgresql|postgresql|42.7.4|runtime|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.checkerframework|checker-qual|3.42.0|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-registry-prometheus|1.13.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-core|1.13.4|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.hdrhistogram|HdrHistogram|2.2.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.latencyutils|LatencyUtils|2.0.3|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.prometheus|prometheus-metrics-core|1.2.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.prometheus|prometheus-metrics-model|1.2.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.prometheus|prometheus-metrics-config|1.2.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.prometheus|prometheus-metrics-tracer-common|1.2.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.prometheus|prometheus-metrics-exposition-formats|1.2.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.prometheus|prometheus-metrics-shaded-protobuf|1.2.1|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-tracing-bridge-otel|1.3.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.micrometer|micrometer-tracing|1.3.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.slf4j|slf4j-api|2.0.16|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-api|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-context|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry.semconv|opentelemetry-semconv|1.23.1-alpha|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-sdk-common|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.jctools|jctools-core|4.0.3|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-sdk|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry.instrumentation|opentelemetry-instrumentation-api-semconv|1.33.3-alpha|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry.instrumentation|opentelemetry-instrumentation-api|1.33.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-api-incubator|1.38.0-alpha|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-extension-trace-propagators|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-exporter-otlp|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-sdk-metrics|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-sdk-logs|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-exporter-otlp-common|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-exporter-common|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-exporter-sender-okhttp|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+com.squareup.okhttp3|okhttp|4.12.0|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+com.squareup.okio|okio|3.6.0|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.jetbrains|annotations|13.0|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+io.opentelemetry|opentelemetry-sdk-extension-autoconfigure-spi|1.37.0|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+jakarta.xml.bind|jakarta.xml.bind-api|4.0.2|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+jakarta.activation|jakarta.activation-api|2.1.3|compile|CONFIRMED|EMBEDDED_MAVEN_METADATA|RESOLVED|EXTERNAL|
+org.springframework|spring-core|6.1.13|compile|HIGH|FILENAME+KNOWN_ARTIFACT|RESOLVED|EXTERNAL|
+org.springframework|spring-jcl|6.1.13|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+org.springframework.security|spring-security-web|6.3.3|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/context-propagation-1.1.1.jar, 23 classes, 0 referenced by application
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/aopalliance-1.0.jar, 9 classes, 0 referenced by application
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/okio-jvm-3.6.0.jar, 107 classes, 0 referenced by application
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/kotlin-stdlib-common-1.9.25.jar, 0 classes, 0 referenced by application
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/kotlin-stdlib-jdk8-1.9.25.jar, 0 classes, 0 referenced by application
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/kotlin-stdlib-1.9.25.jar, 978 classes, 0 referenced by application
+|||compile|PROBABLE|FILENAME_ONLY|UNRESOLVED_COORDINATES|EXTERNAL|bundled BOOT-INF/lib/kotlin-stdlib-jdk7-1.9.25.jar, 0 classes, 0 referenced by application
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope compile); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope compile); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope compile); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope compile); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope compile); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope test); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope test); version not resolvable from the embedded pom
+|||compile|CONFIRMED|EMBEDDED_POM|UNRESOLVED_VERSION|EXTERNAL|declared in embedded pom (scope test); version not resolvable from the embedded pom
+org.springframework.boot|spring-boot-jarmode-tools|3.3.4|compile|PROBABLE|FILENAME+GROUP_PATTERN|RESOLVED|EXTERNAL|
