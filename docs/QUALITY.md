@@ -42,6 +42,14 @@ change that caused it, so the history shows why numbers moved.
 * Neither proves behaviour. For JARs that matter, write characterization tests against the original JAR and run them against
   the rebuilt one.
 
+## Quality trend
+
+`node scripts/quality/trend.mjs` reads every `quality/results/run-*.json` and `quality/baseline.json` and writes one static page, `quality/results/trend.html` (no scripts, no network; light and dark).
+
+Options: `--results <dir>`, `--baseline <file>`, `--out <file>`, `--last <N>` (only the newest N runs).
+
+The page shows tiles for the latest run (against the previous comparable run and against the baseline), six line charts (compile rate, bytecode similarity, compile errors, cleanly decompiled share, failed + partial classes, run time) with the baseline as a dashed line, a table of every run, and a per-JAR table with verdicts that use the same rules as the baseline gate. A hollow point is a run made with other options (for example repair off); it is not compared with the others. Missing measurements are gaps, never zeros. Exit code 1 means there are no runs yet.
+
 ## Self-tests of the tooling
     node --test scripts/quality/lib.test.mjs scripts/quality/run.test.mjs
 

@@ -1,15 +1,17 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError, switchMap, tap } from 'rxjs/operators';
 import { EMPTY } from 'rxjs';
 import { ApiService, JobStatus, Page, TERMINAL, errorText } from './api.service';
 import { BadgeComponent } from './badge.component';
+import { PagerComponent } from './pager.component';
+import { DEFAULT_PAGE_SIZE, lastValidPage, pageCount, pageParam, readPage, rememberSize, resolveSize, sizeParam } from './list-state';
 
 @Component({
   selector: 'app-jobs',
   standalone: true,
-  imports: [RouterLink, BadgeComponent],
+  imports: [RouterLink, BadgeComponent, PagerComponent],
   template: `
     <h1>Jobs</h1>
     <p class="muted small">All jobs for the current user, newest first. Refreshes every 3 seconds.</p>
@@ -47,17 +49,18 @@ import { BadgeComponent } from './badge.component';
             } @empty { <tr><td colspan="6" class="muted">No jobs match the filter.</td></tr> }
           </tbody>
         </table>
-        <div class="pager">
-          <button (click)="go(d.page - 1)" [disabled]="d.page === 0">Previous</button>
-          <span>Page {{ d.page + 1 }} of {{ d.totalPages || 1 }} · {{ d.totalElements }} jobs</span>
-          <button (click)="go(d.page + 1)" [disabled]="d.page + 1 >= d.totalPages">Next</button>
-        </div>
+        <app-pager [page]="page()" [size]="size()" [total]="d.totalElements" [totalPages]="pages(d.totalElements)"
+          (pageChange)="go($event)" (sizeChange)="setSize($event)" />
       }
     } @else if (!error()) { <p class="muted">Loading…</p> }
   `
 })
 export class JobsComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  page = signal(0);
+  size = signal(DEFAULT_PAGE_SIZE);
   data = signal<Page<JobStatus> | null>(null);
   error = signal('');
   q = signal('');
@@ -69,17 +72,39 @@ export class JobsComponent implements OnInit, OnDestroy {
     { label: 'Completed', value: 'COMPLETED' }, { label: 'Partial', value: 'PARTIAL_SUCCESS' },
     { label: 'Failed', value: 'FAILED' }, { label: 'Cancelled', value: 'CANCELLED' }];
   private debounce?: ReturnType<typeof setTimeout>;
-  private page = 0;
   private sub?: Subscription;
 
+  /** The address holds page, size, status and search; every change of it restarts the polling request (latest wins). */
   ngOnInit() {
-    this.sub = timer(0, 3000).pipe(switchMap(() => this.api.list(this.page, 20, this.status(), this.q()).pipe(
-      catchError(e => { this.error.set(errorText(e)); return EMPTY; })   // keep polling after a failed request
-    ))).subscribe(d => { this.data.set(d); this.error.set(''); });
+    this.sub = this.route.queryParamMap.pipe(
+      tap(p => this.applyUrl(p)),
+      switchMap(() => timer(0, 3000).pipe(switchMap(() => this.api.list(this.page(), this.size(), this.status(), this.q()).pipe(
+        catchError(e => { this.error.set(errorText(e)); return EMPTY; })   // keep polling after a failed request
+      ))))
+    ).subscribe(d => this.show(d));
   }
-  go(p: number) { this.page = Math.max(p, 0); this.restart(); }
-  setStatus(v: string) { this.status.set(v); this.go(0); }
-  search(v: string) { this.q.set(v); clearTimeout(this.debounce); this.debounce = setTimeout(() => this.go(0), 300); }
+  private applyUrl(p: ParamMap) {
+    this.page.set(readPage(p.get('page')));
+    this.size.set(resolveSize(p.get('size'), 'jobs'));
+    this.status.set(p.get('status') ?? '');
+    if (this.debounce === undefined) this.q.set(p.get('q') ?? '');   // do not overwrite text still being typed
+  }
+  private show(d: Page<JobStatus>) {
+    const last = lastValidPage(d.totalElements, this.size());
+    if (this.page() > last) { this.nav({ page: pageParam(last) }, true); return; }   // stale page: fix the address, no history entry
+    this.data.set(d); this.error.set('');
+  }
+  pages(total: number) { return pageCount(total, this.size()); }
+  private nav(changes: Record<string, string | null>, replace = false) {
+    this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: replace });
+  }
+  go(p: number) { this.nav({ page: pageParam(Math.max(p, 0)) }); }
+  setSize(size: number) { rememberSize('jobs', size); this.nav({ size: sizeParam(size), page: null }); }
+  setStatus(v: string) { this.nav({ status: v || null, page: null }); }
+  search(v: string) {
+    this.q.set(v); clearTimeout(this.debounce);
+    this.debounce = setTimeout(() => { this.debounce = undefined; this.nav({ q: v || null, page: null }, true); }, 300);
+  }
   isDone(st: string) { return TERMINAL.includes(st); }
   remove(id: string) {
     this.confirming.set('');

@@ -1,0 +1,29 @@
+{
+  "startedAt": "2026-12-06T09:30:37.397Z",
+  "api": "http://localhost:8080",
+  "options": {
+    "strategy": "AUTO",
+    "repair": true
+  },
+  "jars": {
+    "constructs": {
+      "jobId": "JOB-1009",
+      "engine": "VINEFLOWER",
+      "seconds": 28.5,
+      "status": "COMPLETED",
+      "classes": 5,
+      "decompiled": 5,
+      "partial": 0,
+      "failed": 0,
+      "buildStatus": "SUCCESS",
+      "compileErrors": 0,
+      "compileRate": 1,
+      "missingPackages": 0,
+      "repairsAccepted": 0,
+      "fixesAccepted": 1,
+      "similarity": 0.998,
+      "lowSimilarity": 0,
+      "missingClasses": 0
+    }
+  }
+}

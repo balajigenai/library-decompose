@@ -58,3 +58,5 @@ pre { overflow:auto; background:var(--card); border:1px solid var(--line); paddi
 .row-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
 .diff-add { color:var(--ok); } .diff-del { color:var(--bad); }
 .code .l.add { background:var(--ok-bg); } .code .l.del { background:var(--bad-bg); } .code .l.gap { color:var(--muted); font-style:italic; }
+
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }

@@ -7,6 +7,7 @@ export interface JobStatus {
   jobId: string; status: string; currentStage: string; progress: number; totalClasses: number; processedClasses: number;
   decompilerEngine: string | null; errorMessage: string | null; createdAt: string; completedAt: string | null; fileName: string | null;
 }
+export interface PreviousRun { status: string; buildStatus: string | null; compilerErrors: number | null; recordedAt: string; }
 export interface Page<T> { items: T[]; page: number; size: number; totalElements: number; totalPages: number; }
 export interface ClassItem {
   className: string; packageName: string; classVersion: number | null; decompilationStatus: string;
@@ -19,6 +20,10 @@ export interface DependencyItem {
 export interface DependencyPage {
   identifiedDependencies: number; resolvedDependencies: number; unresolvedDependencies: number;
   page: number; size: number; totalElements: number; dependencies: DependencyItem[];
+}
+export interface DependencyOverride {
+  action: 'PIN' | 'EXCLUDE'; groupId: string | null; artifactId: string | null; version: string | null;
+  replacesGroupId: string | null; replacesArtifactId: string | null;
 }
 export interface RenameMapping { packages: { from: string; to: string }[]; classes: { from: string; to: string }[]; }
 export interface RenamePlan {
@@ -87,8 +92,15 @@ export class ApiService {
   }
   status(id: string) { return this.http.get<JobStatus>(`${this.base}/${id}`); }
   report(id: string, name: 'analysis' | 'decompilation' | 'validation' | 'equivalence') { return this.http.get<any>(`${this.base}/${id}/${name}`); }
-  classes(id: string, page: number, size = 20) { return this.http.get<Page<ClassItem>>(`${this.base}/${id}/classes`, { params: { page, size } }); }
-  dependencies(id: string, page: number, size = 50) { return this.http.get<DependencyPage>(`${this.base}/${id}/dependencies`, { params: { page, size } }); }
+  classes(id: string, page: number, size = 20, status = '', q = '') {
+    const params: Record<string, string | number> = { page, size };
+    if (status) params['status'] = status;
+    if (q) params['q'] = q;
+    return this.http.get<Page<ClassItem>>(`${this.base}/${id}/classes`, { params });
+  }
+  dependencies(id: string, page: number, size = 20) { return this.http.get<DependencyPage>(`${this.base}/${id}/dependencies`, { params: { page, size } }); }
+  dependencyOverrides(id: string) { return this.http.get<DependencyOverride[]>(`${this.base}/${id}/dependency-overrides`); }
+  saveDependencyOverrides(id: string, list: DependencyOverride[]) { return this.http.put<DependencyOverride[]>(`${this.base}/${id}/dependency-overrides`, list); }
   alternate(id: string, path: string, engine: string) { return this.http.get<AlternateSource>(`${this.base}/${id}/source/alternate`, { params: { path, engine } }); }
   renamePreview(id: string, m: RenameMapping) { return this.http.post<RenamePlan>(`${this.base}/${id}/rename/preview`, m); }
   renameApply(id: string, m: RenameMapping, verify: boolean) { return this.http.post<RenamePlan>(`${this.base}/${id}/rename`, m, { params: { verify } }); }
@@ -97,7 +109,10 @@ export class ApiService {
   source(id: string, path: string) { return this.http.get(`${this.base}/${id}/source`, { params: { path }, responseType: 'text' }); }
   remove(id: string) { return this.http.delete<void>(`${this.base}/${id}`); }
   audit(jobId: string) { return this.http.get<Page<AuditItem>>('/api/v1/audit', { params: { jobId, size: 50 } }); }
+  rerun(id: string) { return this.http.post<{ jobId: string; status: string }>(`${this.base}/${id}/rerun`, {}); }
+  previousRun(id: string) { return this.http.get<PreviousRun>(`${this.base}/${id}/previous-run`); }
   cancel(id: string) { return this.http.post<any>(`${this.base}/${id}/cancel`, {}); }
+  jobReport(id: string, format: 'html' | 'json') { return this.http.get(`${this.base}/${id}/report`, { params: { format }, responseType: 'blob' }); }
   download(id: string) { return this.http.get(`${this.base}/${id}/download`, { responseType: 'blob' }); }
 
 }

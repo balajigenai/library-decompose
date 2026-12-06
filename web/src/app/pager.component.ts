@@ -31,6 +31,14 @@ type PageItem = number | 'ellipsis';
           <button type="button" aria-label="Last page" [disabled]="page >= totalPages - 1" (click)="selectPage(totalPages - 1)">Last</button>
         </div>
       }
+      @if (totalPages >= 8) {
+        <form class="jump" (submit)="jump($event, jumpInput.value)">
+          <label>Go to page
+            <input #jumpInput type="number" inputmode="numeric" min="1" [max]="totalPages" step="1" [attr.aria-label]="'Go to page, 1 to ' + totalPages" />
+          </label>
+          <button type="submit">Go</button>
+        </form>
+      }
     </nav>
   `,
   styles: [`
@@ -41,6 +49,9 @@ type PageItem = number | 'ellipsis';
     .navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .navigation button { padding: 5px 9px; }
     .navigation button[aria-current="page"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    .jump { display: flex; align-items: center; gap: 6px; }
+    .jump label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+    .jump input { width: 5.5em; }
     .ellipsis { padding: 0 3px; color: var(--muted); }
   `]
 })
@@ -86,6 +97,15 @@ export class PagerComponent {
 
   selectPage(page: number): void {
     if (Number.isInteger(page) && page >= 0 && page < this.totalPages) this.pageChange.emit(page);
+  }
+
+  /** Direct page entry (1-based): clamps to the valid range and ignores empty, non-integer or unchanged input. */
+  jump(event: Event, raw: string): void {
+    event.preventDefault();
+    const n = Number(raw);
+    if (raw.trim() === '' || !Number.isInteger(n) || this.totalPages < 1) return;
+    const target = Math.min(Math.max(n, 1), this.totalPages) - 1;
+    if (target !== this.page) this.pageChange.emit(target);
   }
 
   changeSize(event: Event): void {

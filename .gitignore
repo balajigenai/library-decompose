@@ -1,0 +1,19 @@
+# Dependencies
+/web/node_modules
+# Angular build output
+/dist
+/web/.angular
+/web/.vscode
+/deploy
+/data
+/deployment
+/samples
+/target
+.dockerignore
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+# IDEs
+.vscode/
+.idea/

@@ -122,4 +122,48 @@ describe('PagerComponent', () => {
     const partial = createPager(4, 5, 230);
     expect(partial.nativeElement.querySelector('.range')?.textContent?.trim()).toBe('201–230 of 230');
   });
+
+  describe('go to page', () => {
+    function jumpTo(fixture: ComponentFixture<PagerComponent>, value: string) {
+      const input = fixture.nativeElement.querySelector('.jump input') as HTMLInputElement;
+      input.value = value;
+      (fixture.nativeElement.querySelector('.jump') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+
+    it('is shown only for eight or more pages', () => {
+      expect(createPager(0, 7, 140, 20).nativeElement.querySelector('.jump')).toBeNull();
+      expect(createPager(0, 8, 160, 20).nativeElement.querySelector('.jump')).not.toBeNull();
+    });
+
+    it('has an accessible label', () => {
+      const fixture = createPager(0, 20, 400, 20);
+      expect(fixture.nativeElement.querySelector('.jump label')?.textContent).toContain('Go to page');
+      expect(fixture.nativeElement.querySelector('.jump input').getAttribute('aria-label')).toBe('Go to page, 1 to 20');
+    });
+
+    it('emits the zero-based page for a valid entry', () => {
+      const fixture = createPager(0, 20, 400, 20);
+      const emitted: number[] = [];
+      fixture.componentInstance.pageChange.subscribe(p => emitted.push(p));
+      jumpTo(fixture, '12');
+      expect(emitted).toEqual([11]);
+    });
+
+    it('clamps out-of-range entries to the first or last page', () => {
+      const fixture = createPager(5, 20, 400, 20);
+      const emitted: number[] = [];
+      fixture.componentInstance.pageChange.subscribe(p => emitted.push(p));
+      jumpTo(fixture, '0');
+      jumpTo(fixture, '99');
+      expect(emitted).toEqual([0, 19]);
+    });
+
+    it('ignores empty, non-integer and unchanged entries', () => {
+      const fixture = createPager(4, 20, 400, 20);
+      const emitted: number[] = [];
+      fixture.componentInstance.pageChange.subscribe(p => emitted.push(p));
+      for (const v of ['', '  ', '2.5', 'abc', '5']) jumpTo(fixture, v);
+      expect(emitted).toEqual([]);
+    });
+  });
 });

@@ -1,20 +1,24 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { KeyValuePipe, JsonPipe } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
-import { ApiService, AuditItem, ClassItem, DependencyPage, JobStatus, PIPELINE, Page, StageItem, TERMINAL, errorText } from './api.service';
+import { ApiService, AuditItem, ClassItem, DependencyItem, DependencyPage, JobStatus, PIPELINE, Page, PreviousRun, StageItem, TERMINAL, errorText } from './api.service';
 import { BadgeComponent } from './badge.component';
+import { DependencyEditorComponent } from './dependency-editor.component';
 import { PagerComponent } from './pager.component';
 import { CompileIssue, SourceViewerComponent } from './source-viewer.component';
 import { PackageStatsComponent } from './package-stats.component';
 import { RenameComponent } from './rename.component';
+import { DEFAULT_PAGE_SIZE, lastValidPage, pageCount, pageParam, readPage, rememberSize, resolveSize, sizeParam } from './list-state';
 
 type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' | 'rename';
+const TAB_IDS: Tab[] = ['overview', 'classes', 'dependencies', 'validation', 'activity', 'rename'];
+const CLASS_STATUSES = ['SUCCESS', 'PARTIAL', 'FAILED', 'MISSING'];
 
 @Component({
   selector: 'app-job-detail',
   standalone: true,
-  imports: [RouterLink, BadgeComponent, PagerComponent, KeyValuePipe, JsonPipe, SourceViewerComponent, PackageStatsComponent, RenameComponent],
+  imports: [RouterLink, BadgeComponent, PagerComponent, KeyValuePipe, JsonPipe, SourceViewerComponent, PackageStatsComponent, RenameComponent, DependencyEditorComponent],
   template: `
     <p><a routerLink="/jobs">&larr; Jobs</a></p>
     @if (job(); as j) {
@@ -28,6 +32,10 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
           @if (done()) {
             @if (confirmDelete()) { <button (click)="remove()" [disabled]="busy()">Confirm delete</button> <button (click)="confirmDelete.set(false)">Keep</button> }
             @else { <button (click)="confirmDelete.set(true)">Delete job</button> }
+          }
+          @if (done()) {
+            <button type="button" (click)="downloadReport('html')" [disabled]="busy()">Report (HTML)</button>
+            <button type="button" (click)="downloadReport('json')" [disabled]="busy()">Report (JSON)</button>
           }
           @if (j.status === 'COMPLETED' || j.status === 'PARTIAL_SUCCESS') {
             <button class="primary" (click)="download()" [disabled]="busy()">Download project (.zip)</button>
@@ -99,10 +107,11 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
             <div class="bar">
               <label>Show
                 <select (change)="setClassFilter($any($event.target).value)">
-                  <option value="">All on this page</option><option>SUCCESS</option><option>PARTIAL</option><option>FAILED</option><option>MISSING</option>
+                  <option value="" [selected]="!filter()">All</option>
+                  @for (s of classStatuses; track s) { <option [selected]="filter() === s">{{ s }}</option> }
                 </select>
               </label>
-              <input placeholder="Filter by class name" (input)="q.set($any($event.target).value)" aria-label="Filter classes" />
+              <input placeholder="Filter by class name" [value]="q()" (input)="setClassQuery($any($event.target).value)" aria-label="Filter classes" />
             </div>
             @if (viewerError()) { <p class="err" role="alert">{{ viewerError() }}</p> }
             @if (viewing(); as v) {
@@ -113,7 +122,7 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
               <table class="tbl">
                 <thead><tr><th>Class</th><th>Decompiled</th><th>Engine</th><th>Compiled</th><th>Class version</th><th></th></tr></thead>
                 <tbody>
-                  @for (c of visibleClasses(); track c.className) {
+                  @for (c of classes()!.items; track c.className) {
                     <tr><td class="mono">{{ c.className }}</td><td><app-badge [value]="c.decompilationStatus" /></td>
                       <td>{{ c.selectedEngine ?? '-' }}</td><td><app-badge [value]="c.compilationStatus" /></td><td>{{ c.classVersion }}</td>
                       <td>@if (c.generatedSourcePath && canView()) { <button class="link" (click)="view(c)">View source</button> }</td></tr>
@@ -121,7 +130,7 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
                 </tbody>
               </table>
               <app-pager [page]="p.page" [size]="p.size" [total]="p.totalElements" [totalPages]="p.totalPages"
-                (pageChange)="loadClasses($event)" (sizeChange)="changeClassPageSize($event)" />
+                (pageChange)="goClassPage($event)" (sizeChange)="changeClassPageSize($event)" />
             } @else { <p class="muted">Loading…</p> }
           }
 
@@ -132,26 +141,47 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
                 <div class="card stat"><b>{{ d.resolvedDependencies }}</b><span>resolved</span></div>
                 <div class="card stat"><b>{{ d.unresolvedDependencies }}</b><span>need attention</span></div>
               </div>
+              @if (canRerun()) {
+                @if (editing()) {
+                  <app-dependency-editor [jobId]="id" [seed]="editorSeed()" (saved)="saveCorrections()" (cancel)="closeEditor()" />
+                } @else {
+                  <div class="row-actions"><button type="button" (click)="openEditor()">Edit dependencies</button>
+                    <span class="small muted">Correct, add or leave out dependencies, then re-run.</span></div>
+                }
+              }
               <table class="tbl">
-                <thead><tr><th>Dependency</th><th>Version</th><th>Type</th><th>Confidence</th><th>Resolution</th><th>Evidence</th></tr></thead>
+                <thead><tr><th>Dependency</th><th>Version</th><th>Type</th><th>Confidence</th><th>Resolution</th><th>Evidence</th>@if (canRerun()) { <th><span class="sr-only">Actions</span></th> }</tr></thead>
                 <tbody>
                   @for (x of d.dependencies; track $index) {
                     <tr><td class="mono">{{ x.groupId ?? '?' }}:{{ x.artifactId ?? '?' }}</td><td>{{ x.version ?? '-' }}</td><td>{{ x.dependencyType }}</td>
                       <td><app-badge [value]="x.confidenceLevel" /></td><td><app-badge [value]="x.resolutionStatus" /></td>
-                      <td class="small" [title]="x.identificationMethod">{{ x.evidence }}</td></tr>
+                      <td class="small" [title]="x.identificationMethod">{{ x.evidence }}</td>
+                      @if (canRerun()) { <td>@if (x.dependencyType !== 'JDK') { <button type="button" class="link" (click)="editDependency(x)"
+                        [attr.aria-label]="'Edit ' + (x.groupId ?? '?') + ':' + (x.artifactId ?? '?')">Edit</button> }</td> }
+                    </tr>
                   }
                 </tbody>
               </table>
-              <div class="pager">
-                <button (click)="loadDeps(d.page - 1)" [disabled]="d.page === 0">Previous</button>
-                <span>Page {{ d.page + 1 }} · {{ d.totalElements }} entries</span>
-                <button (click)="loadDeps(d.page + 1)" [disabled]="(d.page + 1) * d.size >= d.totalElements">Next</button>
-              </div>
+              <app-pager [page]="d.page" [size]="depPageSize()" [total]="d.totalElements" [totalPages]="depPages(d)"
+                (pageChange)="goDepPage($event)" (sizeChange)="changeDepPageSize($event)" />
               <p class="muted small">CONFIRMED = embedded Maven metadata or bundled JAR · HIGH = known mapping or file name · PROBABLE = partial evidence · UNRESOLVED = no artifact identified.</p>
             } @else { <p class="muted">Loading…</p> }
           }
 
           @case ('validation') {
+            @if (canRerun()) {
+              <div class="card rerun">
+                <p>This job ended <b>{{ job()!.status }}</b>. Re-run it from the stored JAR with repair switched on (no new upload; analysis and decompilation run again).</p>
+                <button type="button" (click)="rerun()" [disabled]="busy()">Re-run with repair</button>
+              </div>
+            }
+            @if (previousRun(); as pr) {
+              <div class="card" aria-live="polite"><h3>Compared with the previous run</h3>
+                <p>Previous: <b>{{ pr.status }}</b>, build <b>{{ pr.buildStatus ?? 'unknown' }}</b>, {{ pr.compilerErrors ?? 'unknown' }} compiler errors.
+                  @if (validation(); as nv) { Now: <b>{{ job()?.status }}</b>, build <b>{{ nv.buildStatus }}</b>, {{ nv.compilerErrors?.length ?? 0 }} compiler errors. }
+                  @else { The new run is not finished yet. }</p>
+              </div>
+            }
             @if (validation(); as v) {
               <div class="card"><h3>Build result <app-badge [value]="v.buildStatus" /></h3>
                 @if (v.shippedPom) { <p>Shipped pom: <b>{{ v.shippedPom.result }}</b> ({{ v.shippedPom.errorCount }} compiler errors)</p> }
@@ -252,6 +282,7 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   readonly stages = PIPELINE.slice(1);
+  readonly classStatuses = CLASS_STATUSES;
   readonly tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: 'Overview' }, { id: 'classes', label: 'Classes' },
     { id: 'dependencies', label: 'Dependencies' }, { id: 'validation', label: 'Validation' }, { id: 'activity', label: 'Activity' }, { id: 'rename', label: 'Rename' }];
@@ -269,6 +300,9 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   showAllEq = signal(false);
   classes = signal<Page<ClassItem> | null>(null);
   classPageSize = signal(20);
+  depPageSize = signal(DEFAULT_PAGE_SIZE);
+  private classPage = 0;
+  private depPage = 0;
   deps = signal<DependencyPage | null>(null);
   filter = signal('');
   q = signal('');
@@ -282,24 +316,58 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   stageHistory = signal<StageItem[] | null>(null);
   auditItems = signal<AuditItem[] | null>(null);
   confirmDelete = signal(false);
+  previousRun = signal<PreviousRun | null>(null);
+  editing = signal(false);
+  editorSeed = signal<{ item: DependencyItem } | null>(null);
   private sub?: Subscription;
   private classRequest?: Subscription;
+  private depRequest?: Subscription;
+  private urlSub?: Subscription;
+  private queryDebounce?: ReturnType<typeof setTimeout>;
+  private classKey = '';
+  private classQuery = '';
+  private depKey = '';
+  private lastTab: Tab | null = null;
   private reportsLoaded = false;
 
+  canRerun = computed(() => this.done() && (this.job()?.status === 'PARTIAL_SUCCESS' || this.job()?.status === 'FAILED'));
   done = computed(() => !!this.job() && TERMINAL.includes(this.job()!.status));
   stageIndex = computed(() => this.stages.indexOf(this.job()?.currentStage ?? ''));
-  visibleClasses = computed(() => {
-    const f = this.filter(), q = this.q().toLowerCase();
-    return (this.classes()?.items ?? []).filter(c => (!f || c.decompilationStatus === f) && (!q || c.className.toLowerCase().includes(q)));
-  });
 
   ngOnInit() {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
     this.sub = timer(0, 2000).subscribe(() => this.poll());
+    this.urlSub = this.route.queryParamMap.subscribe(p => this.applyUrl(p));
   }
   ngOnDestroy() {
     this.sub?.unsubscribe();
+    this.urlSub?.unsubscribe();
     this.classRequest?.unsubscribe();
+    this.depRequest?.unsubscribe();
+    clearTimeout(this.queryDebounce);
+  }
+
+  /** The address holds the tab and each list's own state: tab, cpage/csize/cstatus/cq (Classes), dpage/dsize (Dependencies). */
+  private applyUrl(p: ParamMap) {
+    const t = p.get('tab') as Tab | null;
+    const tab: Tab = t && TAB_IDS.includes(t) ? t : 'overview';
+    this.tab.set(tab);
+    const status = p.get('cstatus');
+    this.filter.set(status && CLASS_STATUSES.includes(status) ? status : '');
+    if (this.queryDebounce === undefined) this.q.set(p.get('cq') ?? '');   // do not overwrite text still being typed
+    this.classQuery = (p.get('cq') ?? '').trim();
+    this.classPage = readPage(p.get('cpage')); this.classPageSize.set(resolveSize(p.get('csize'), 'classes'));
+    this.depPage = readPage(p.get('dpage')); this.depPageSize.set(resolveSize(p.get('dsize'), 'deps'));
+
+    const classKey = `${this.classPage}:${this.classPageSize()}:${this.filter()}:${this.classQuery}`;
+    if (tab === 'classes' && (!this.classes() || classKey !== this.classKey)) { this.classKey = classKey; this.fetchClasses(); }
+    const depKey = `${this.depPage}:${this.depPageSize()}`;
+    if (tab === 'dependencies' && (!this.deps() || depKey !== this.depKey)) { this.depKey = depKey; this.fetchDeps(); }
+    if (tab === 'activity' && this.lastTab !== 'activity') this.loadActivity();
+    this.lastTab = tab;
+  }
+  private nav(changes: Record<string, string | null>, replace = false) {
+    this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: replace });
   }
 
   private poll() {
@@ -318,30 +386,44 @@ export class JobDetailComponent implements OnInit, OnDestroy {
     this.api.report(this.id, 'decompilation').subscribe({ next: r => this.decomp.set(r), error: () => {} });
     this.api.report(this.id, 'validation').subscribe({ next: r => this.validation.set(r), error: () => {} });
     this.api.report(this.id, 'equivalence').subscribe({ next: r => this.equivalence.set(r), error: () => {} });
+    this.api.previousRun(this.id).subscribe({ next: r => this.previousRun.set(r), error: () => this.previousRun.set(null) });
   }
 
-  open(t: Tab) {
-    this.tab.set(t);
-    if (t === 'classes' && !this.classes()) this.loadClasses(0);
-    if (t === 'dependencies' && !this.deps()) this.loadDeps(0);
-    if (t === 'activity') this.loadActivity();
-  }
-  loadClasses(p: number) {
-    this.classRequest?.unsubscribe();
-    this.classRequest = this.api.classes(this.id, Math.max(p, 0), this.classPageSize()).subscribe({
-      next: r => this.classes.set(r),
+  open(t: Tab) { this.nav({ tab: t === 'overview' ? null : t }); }
+
+  private fetchClasses() {
+    this.classRequest?.unsubscribe();   // latest wins
+    this.classRequest = this.api.classes(this.id, this.classPage, this.classPageSize(), this.filter(), this.classQuery).subscribe({
+      next: r => {
+        const last = lastValidPage(r.totalElements, this.classPageSize());
+        if (this.classPage > last) { this.nav({ cpage: pageParam(last) }, true); return; }   // stale page: fix the address, no history entry
+        this.classes.set(r);
+      },
       error: e => this.error.set(errorText(e))
     });
   }
-  changeClassPageSize(size: number) {
-    this.classPageSize.set(size);
-    this.loadClasses(0);
+  goClassPage(p: number) { this.nav({ cpage: pageParam(Math.max(p, 0)) }); }
+  changeClassPageSize(size: number) { rememberSize('classes', size); this.nav({ csize: sizeParam(size), cpage: null }); }
+  setClassFilter(value: string) { this.nav({ cstatus: value || null, cpage: null }); }
+  setClassQuery(value: string) {
+    this.q.set(value); clearTimeout(this.queryDebounce);
+    this.queryDebounce = setTimeout(() => { this.queryDebounce = undefined; this.nav({ cq: value || null, cpage: null }, true); }, 300);
   }
-  setClassFilter(value: string) {
-    this.filter.set(value);
-    this.loadClasses(0);
+
+  private fetchDeps() {
+    this.depRequest?.unsubscribe();   // latest wins
+    this.depRequest = this.api.dependencies(this.id, this.depPage, this.depPageSize()).subscribe({
+      next: r => {
+        const last = lastValidPage(r.totalElements, this.depPageSize());
+        if (this.depPage > last) { this.nav({ dpage: pageParam(last) }, true); return; }
+        this.deps.set(r);
+      },
+      error: e => this.error.set(errorText(e))
+    });
   }
-  loadDeps(p: number) { this.api.dependencies(this.id, Math.max(p, 0)).subscribe({ next: r => this.deps.set(r), error: e => this.error.set(errorText(e)) }); }
+  depPages(d: DependencyPage) { return pageCount(d.totalElements, this.depPageSize()); }
+  goDepPage(p: number) { this.nav({ dpage: pageParam(Math.max(p, 0)) }); }
+  changeDepPageSize(size: number) { rememberSize('deps', size); this.nav({ dsize: sizeParam(size), dpage: null }); }
 
   canView = computed(() => this.job()?.status === 'COMPLETED' || this.job()?.status === 'PARTIAL_SUCCESS');
 
@@ -376,6 +458,30 @@ export class JobDetailComponent implements OnInit, OnDestroy {
     this.api.audit(this.id).subscribe({ next: r => this.auditItems.set(r.items), error: () => this.auditItems.set([]) });
   }
 
+  openEditor() { this.editorSeed.set(null); this.editing.set(true); }
+  editDependency(x: DependencyItem) { this.editorSeed.set({ item: x }); this.editing.set(true); }
+  closeEditor() { this.editing.set(false); this.editorSeed.set(null); }
+  /** The editor saved the corrections: start the re-run, which uses them. */
+  saveCorrections() { this.rerun(); }
+
+  /** Starts a re-run; on success the old results are cleared and polling resumes until the job finishes again. Errors keep the old results. */
+  rerun() {
+    this.busy.set(true); this.error.set('');
+    this.api.rerun(this.id).subscribe({
+      next: r => {
+        this.busy.set(false);
+        this.closeEditor();
+        this.reportsLoaded = false;
+        for (const s of [this.analysis, this.decomp, this.validation, this.equivalence, this.classes, this.deps, this.previousRun] as { set(v: any): void }[]) s.set(null);
+        this.classKey = ''; this.depKey = '';
+        this.job.update(j => j && { ...j, status: r.status, progress: 0, errorMessage: null, completedAt: null });
+        this.sub?.unsubscribe();
+        this.sub = timer(0, 2000).subscribe(() => this.poll());
+      },
+      error: e => { this.error.set(errorText(e)); this.busy.set(false); }
+    });
+  }
+
   pct(x: number) { return Math.round(x * 1000) / 10 + '%'; }
   eqRows(eq: any): any[] { return this.showAllEq() ? eq.classes : eq.classes.filter((c: any) => c.status !== 'IDENTICAL').slice(0, 15); }
 
@@ -394,6 +500,26 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   cancel() {
     this.busy.set(true);
     this.api.cancel(this.id).subscribe({ next: () => { this.busy.set(false); this.poll(); }, error: e => { this.error.set(errorText(e)); this.busy.set(false); } });
+  }
+
+  /** Saves the one-file job report. Errors come back as a JSON blob, so the message is read out of it. */
+  downloadReport(format: 'html' | 'json') {
+    this.busy.set(true);
+    this.error.set('');
+    this.api.jobReport(this.id, format).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `${this.id}-report.${format}`; a.click();
+        URL.revokeObjectURL(url);
+        this.busy.set(false);
+      },
+      error: async e => {
+        let msg = errorText(e);
+        try { const t = await (e.error as Blob).text(); const j = JSON.parse(t); msg = `${j.message} (${j.code})`; } catch { /* keep fallback */ }
+        this.error.set(msg); this.busy.set(false);
+      }
+    });
   }
 
   download() {
