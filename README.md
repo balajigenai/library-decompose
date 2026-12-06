@@ -1,6 +1,6 @@
-# java-jar-reconstruction-platform
+# jar-reconstruction-platform
 
-Modular monolith (Spring Boot 3.3 / Java 21 / Maven, package `com.zolkric.jarreconstructor`) that takes an uploaded JAR and produces a
+Modular monolith (Spring Boot 3.3 / Java 21 / Maven, package `com.jarreconstructor`) that takes an uploaded JAR and produces a
 reconstructed Maven project: decompiled sources, resources, a pom with confidence-rated dependencies, an isolated compile check, and a zip.
 
 * API mode (`jarrecon.mode=api`) accepts jobs under `/api/v1`; worker mode (`worker`) claims jobs from a PostgreSQL queue
