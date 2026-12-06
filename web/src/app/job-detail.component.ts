@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
 import { ApiService, AuditItem, ClassItem, DependencyPage, JobStatus, PIPELINE, Page, StageItem, TERMINAL, errorText } from './api.service';
 import { BadgeComponent } from './badge.component';
+import { PagerComponent } from './pager.component';
 import { CompileIssue, SourceViewerComponent } from './source-viewer.component';
 import { PackageStatsComponent } from './package-stats.component';
 import { RenameComponent } from './rename.component';
@@ -13,7 +14,7 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
 @Component({
   selector: 'app-job-detail',
   standalone: true,
-  imports: [RouterLink, BadgeComponent, KeyValuePipe, JsonPipe, SourceViewerComponent, PackageStatsComponent, RenameComponent],
+  imports: [RouterLink, BadgeComponent, PagerComponent, KeyValuePipe, JsonPipe, SourceViewerComponent, PackageStatsComponent, RenameComponent],
   template: `
     <p><a routerLink="/jobs">&larr; Jobs</a></p>
     @if (job(); as j) {
@@ -97,7 +98,7 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
           @case ('classes') {
             <div class="bar">
               <label>Show
-                <select (change)="filter.set($any($event.target).value)">
+                <select (change)="setClassFilter($any($event.target).value)">
                   <option value="">All on this page</option><option>SUCCESS</option><option>PARTIAL</option><option>FAILED</option><option>MISSING</option>
                 </select>
               </label>
@@ -119,11 +120,8 @@ type Tab = 'overview' | 'classes' | 'dependencies' | 'validation' | 'activity' |
                   } @empty { <tr><td colspan="6" class="muted">No classes match.</td></tr> }
                 </tbody>
               </table>
-              <div class="pager">
-                <button (click)="loadClasses(p.page - 1)" [disabled]="p.page === 0">Previous</button>
-                <span>Page {{ p.page + 1 }} of {{ p.totalPages || 1 }} · {{ p.totalElements }} classes</span>
-                <button (click)="loadClasses(p.page + 1)" [disabled]="p.page + 1 >= p.totalPages">Next</button>
-              </div>
+              <app-pager [page]="p.page" [size]="p.size" [total]="p.totalElements" [totalPages]="p.totalPages"
+                (pageChange)="loadClasses($event)" (sizeChange)="changeClassPageSize($event)" />
             } @else { <p class="muted">Loading…</p> }
           }
 
@@ -270,6 +268,7 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   equivalence = signal<any>(null);
   showAllEq = signal(false);
   classes = signal<Page<ClassItem> | null>(null);
+  classPageSize = signal(20);
   deps = signal<DependencyPage | null>(null);
   filter = signal('');
   q = signal('');
@@ -284,6 +283,7 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   auditItems = signal<AuditItem[] | null>(null);
   confirmDelete = signal(false);
   private sub?: Subscription;
+  private classRequest?: Subscription;
   private reportsLoaded = false;
 
   done = computed(() => !!this.job() && TERMINAL.includes(this.job()!.status));
@@ -297,7 +297,10 @@ export class JobDetailComponent implements OnInit, OnDestroy {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
     this.sub = timer(0, 2000).subscribe(() => this.poll());
   }
-  ngOnDestroy() { this.sub?.unsubscribe(); }
+  ngOnDestroy() {
+    this.sub?.unsubscribe();
+    this.classRequest?.unsubscribe();
+  }
 
   private poll() {
     if (this.done() && this.reportsLoaded) { this.sub?.unsubscribe(); return; }
@@ -323,7 +326,21 @@ export class JobDetailComponent implements OnInit, OnDestroy {
     if (t === 'dependencies' && !this.deps()) this.loadDeps(0);
     if (t === 'activity') this.loadActivity();
   }
-  loadClasses(p: number) { this.api.classes(this.id, Math.max(p, 0)).subscribe({ next: r => this.classes.set(r), error: e => this.error.set(errorText(e)) }); }
+  loadClasses(p: number) {
+    this.classRequest?.unsubscribe();
+    this.classRequest = this.api.classes(this.id, Math.max(p, 0), this.classPageSize()).subscribe({
+      next: r => this.classes.set(r),
+      error: e => this.error.set(errorText(e))
+    });
+  }
+  changeClassPageSize(size: number) {
+    this.classPageSize.set(size);
+    this.loadClasses(0);
+  }
+  setClassFilter(value: string) {
+    this.filter.set(value);
+    this.loadClasses(0);
+  }
   loadDeps(p: number) { this.api.dependencies(this.id, Math.max(p, 0)).subscribe({ next: r => this.deps.set(r), error: e => this.error.set(errorText(e)) }); }
 
   canView = computed(() => this.job()?.status === 'COMPLETED' || this.job()?.status === 'PARTIAL_SUCCESS');

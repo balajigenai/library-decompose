@@ -1,0 +1,55 @@
+schema: spec-driven
+
+# Project context
+# Only constraints an agent cannot infer by reading the code.
+context: |
+  Product: Java JAR Reconstruction Platform. Reads a vendor-licensed third-party JAR, decompiles it
+  (Vineflower first, CFR fallback), rebuilds a Maven project and checks it with an offline build.
+  Backend: Spring Boot 3.3.5, Java 21, Maven, package com.zolkric.jarreconstructor.
+  UI: Angular 18 in web/, built into src/main/resources/static with "npm run build:embed".
+  The developer machine is Windows (PowerShell); commands in artifacts must work there.
+
+  Hard rules for the platform's runtime code:
+  - Strictly local: no network calls, no Git access, no telemetry. Open-source tools only.
+  - Vendor-licensed JARs require the licence attestation and approval reference. Never weaken that gate.
+  - Never put a licensed JAR, decompiled vendor source or secret in the repository, in examples or in tests.
+    Tests use only our own known-answer corpus in quality/corpus.
+  - Every API call is scoped to the caller (X-Owner-Id). Errors use the common
+    {timestamp,status,code,message,path} body.
+
+  Verification facts:
+  - Spring, JPA, controller and Flyway code is not covered by plain unit tests. A change there also needs
+    "mvn -B package" and a start of the app against PostgreSQL.
+  - A change that can alter reconstruction output must run the quality loop (docs/QUALITY.md) and compare with
+    quality/baseline.json. Compiling is not proof of equivalent behaviour.
+
+  UI requirements for every screen: light and dark theme, keyboard use, visible focus, narrow window.
+
+# Per-artifact rules
+rules:
+  proposal:
+    - Always state what is out of scope.
+    - Name the capability or capabilities the change touches (for example web-ui, job-api, validation).
+    - State how the change will be verified (tests, quality loop, browser check).
+  specs:
+    - Describe observable behaviour only; no class, file or CSS names.
+    - Use SHALL or MUST, and give every requirement at least one WHEN/THEN scenario that a test can check.
+    - Keep licensing and security rules as separate requirements.
+  design:
+    - Say which existing classes or components are reused before adding new ones.
+    - Note any effect on the API contract, the database schema or the result archive layout.
+  tasks:
+    - Group tasks so that each group can be built and checked on its own.
+    - End each group with the command that verifies it.
+    - Final task is always updating the README or docs where behaviour or API changed.
+
+# Per-operation guidance
+operations:
+  apply:
+    guidance:
+      - Work one task group at a time and stop after each group so it can be built and reviewed.
+      - Do not change code outside the scope stated in the proposal.
+      - Report the verification output (test results, build output), not a statement that the work is done.
+  archive:
+    guidance:
+      - Summarize which specs were updated and which verification was recorded before finishing.

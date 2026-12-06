@@ -87,7 +87,7 @@ export class ApiService {
   }
   status(id: string) { return this.http.get<JobStatus>(`${this.base}/${id}`); }
   report(id: string, name: 'analysis' | 'decompilation' | 'validation' | 'equivalence') { return this.http.get<any>(`${this.base}/${id}/${name}`); }
-  classes(id: string, page: number, size = 50) { return this.http.get<Page<ClassItem>>(`${this.base}/${id}/classes`, { params: { page, size } }); }
+  classes(id: string, page: number, size = 20) { return this.http.get<Page<ClassItem>>(`${this.base}/${id}/classes`, { params: { page, size } }); }
   dependencies(id: string, page: number, size = 50) { return this.http.get<DependencyPage>(`${this.base}/${id}/dependencies`, { params: { page, size } }); }
   alternate(id: string, path: string, engine: string) { return this.http.get<AlternateSource>(`${this.base}/${id}/source/alternate`, { params: { path, engine } }); }
   renamePreview(id: string, m: RenameMapping) { return this.http.post<RenamePlan>(`${this.base}/${id}/rename/preview`, m); }
