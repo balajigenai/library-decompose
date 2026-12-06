@@ -3,13 +3,13 @@
 # Angular build output
 /dist
 /web/.angular
-/web/.vscode
+/web/.vscode/*
 /deploy
 /data
 /deployment
 /samples
 /target
-.dockerignore
+/.dockerignore
 # Logs
 npm-debug.log*
 yarn-debug.log*
