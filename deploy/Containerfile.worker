@@ -1,0 +1,21 @@
+# Worker image: JDK (jdeps), Maven (offline validation), Vineflower and CFR jars copied out of the build.
+FROM docker.io/library/maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY pom.xml .
+COPY src ./src
+RUN mvn -B -q -DskipTests package
+
+FROM docker.io/library/maven:3.9-eclipse-temurin-21
+RUN useradd --system --uid 10001 --create-home app && mkdir -p /data && chown 10001 /data
+COPY --from=build /src/target/*.jar /app/app.jar
+COPY --from=build /src/target/decompilers /opt/decompilers
+# Pre-seeded, read-only dependency repository for offline validation (see scripts/seed-maven-repo.sh)
+COPY --chown=10001 m2-seed /home/app/.m2/repository
+USER 10001
+ENV JARRECON_STORAGE=/data \
+    JARRECON_MODE=worker \
+    JARRECON_DECOMPILER_VINEFLOWER_JAR=/opt/decompilers/vineflower.jar \
+    JARRECON_DECOMPILER_CFR_JAR=/opt/decompilers/cfr.jar \
+    JARRECON_VALIDATION_LOCAL_REPO=/home/app/.m2/repository \
+    JARRECON_VALIDATION_OFFLINE=true
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -1,0 +1,47 @@
+# podman-compose / docker compose. The worker sits on an internal network that has the database and nothing else,
+# so it has no route to the internet. Uploaded JARs are never executed; Maven runs offline.
+services:
+  postgres:
+    image: docker.io/library/postgres:16
+    environment: { POSTGRES_DB: jarrecon, POSTGRES_USER: jarrecon, POSTGRES_PASSWORD: change-me }
+    networks: [backend]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jarrecon -d jarrecon"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: { context: .., dockerfile: deploy/Containerfile.api }
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/jarrecon
+      SPRING_DATASOURCE_USERNAME: jarrecon
+      SPRING_DATASOURCE_PASSWORD: change-me
+      JARRECON_STORAGE: /data
+    ports: ["8080:8080"]
+    networks: [backend, frontend]
+    volumes: [jobdata:/data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+  worker:
+    build: { context: .., dockerfile: deploy/Containerfile.worker }
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/jarrecon
+      SPRING_DATASOURCE_USERNAME: jarrecon
+      SPRING_DATASOURCE_PASSWORD: change-me
+      JARRECON_STORAGE: /data
+    networks: [backend]
+    volumes: [jobdata:/data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    # read_only is left off: Maven writes small status files under ~/.m2 even when offline
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  backend: { internal: true }
+  frontend: {}
+volumes: { pgdata: {}, jobdata: {} }
