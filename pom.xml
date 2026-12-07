@@ -8,8 +8,8 @@
     <version>3.3.5</version>
     <relativePath/>
   </parent>
-  <groupId>com.zolkric</groupId>
-  <artifactId>java-jar-reconstruction-platform</artifactId>
+  <groupId>com.test</groupId>
+  <artifactId>jar-reconstruction-platform</artifactId>
   <version>0.1.0</version>
   <name>java-jar-reconstruction-platform</name>
   <properties>
