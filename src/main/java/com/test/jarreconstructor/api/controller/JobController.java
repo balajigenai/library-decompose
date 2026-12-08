@@ -190,7 +190,8 @@ public class JobController {
     }
 
     @GetMapping("/{jobId}/download")
-    public ResponseEntity<Resource> download(@PathVariable String jobId, HttpServletRequest req) {
+    public ResponseEntity<Resource> download(@PathVariable String jobId, @RequestParam(defaultValue = "true") boolean reports,
+                                             HttpServletRequest req) throws IOException {
         String owner = owners.resolve(req);
         ReconstructionJob j = jobService.getForOwner(jobId, owner);
         if (j.jobStatus != JobStatus.COMPLETED && j.jobStatus != JobStatus.PARTIAL_SUCCESS)
@@ -200,12 +201,28 @@ public class JobController {
                 && j.completedAt.plus(Duration.ofHours(props.download().retentionHours())).isBefore(Instant.now());
         if (expired || !Files.isRegularFile(zip))
             throw new ApiException(HttpStatus.GONE, "DOWNLOAD_EXPIRED", "The download has expired and was removed");
-        AUDIT.info("event=DOWNLOAD owner={} job={}", owner, j.jobId);
-        audit.record(owner, j.jobId, "DOWNLOAD", null);
+        AUDIT.info("event=DOWNLOAD owner={} job={} reports={}", owner, j.jobId, reports);
+        audit.record(owner, j.jobId, "DOWNLOAD", reports ? null : "reports=excluded");
+        Path file = zip;
+        String name = j.jobId + "-reconstructed.zip";
+        if (!reports) {
+            // the same project without its reports/ folder, made once and reused while result.zip is unchanged
+            file = storage.jobDir(j.jobId).resolve("result-no-reports.zip");
+            if (!Files.isRegularFile(file) || Files.getLastModifiedTime(file).compareTo(Files.getLastModifiedTime(zip)) < 0) {
+                Path tmp = Files.createTempFile(file.getParent(), "result-no-reports", ".tmp");
+                try {
+                    com.test.jarreconstructor.reconstruction.project.ZipFilter.withoutTopLevelFolder(zip, tmp, "reports");
+                    Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+            }
+            name = j.jobId + "-reconstructed-no-reports.zip";
+        }
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(j.jobId + "-reconstructed.zip").build().toString())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
                 .contentType(MediaType.parseMediaType("application/zip"))
-                .body(new FileSystemResource(zip));
+                .body(new FileSystemResource(file));
     }
 
     /** Dry run of a package/class rename (mapping file as JSON body). Nothing is written. */

@@ -42,7 +42,7 @@ describe('JobDetailComponent list paging', () => {
 
   beforeEach(async () => {
     clearRememberedSizes();
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['status', 'report', 'classes', 'dependencies', 'rerun', 'previousRun', 'jobReport', 'dependencyOverrides', 'saveDependencyOverrides']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['status', 'report', 'classes', 'dependencies', 'rerun', 'previousRun', 'jobReport', 'download', 'dependencyOverrides', 'saveDependencyOverrides']);
     api.dependencyOverrides.and.returnValue(of([]));
     api.saveDependencyOverrides.and.returnValue(of([]));
     api.status.and.returnValue(NEVER);
@@ -50,6 +50,7 @@ describe('JobDetailComponent list paging', () => {
     api.classes.and.returnValue(of(classPage(0, 20, 230, 12)));
     api.dependencies.and.returnValue(of(depPage(0, 20, 130)));
     api.jobReport.and.returnValue(of(new Blob(['<html></html>'], { type: 'text/html' })));
+    api.download.and.returnValue(of(new Blob(['zip'], { type: 'application/zip' })));
     api.rerun.and.returnValue(of({ jobId: 'job-1', status: 'QUEUED' }));
     api.previousRun.and.returnValue(throwError(() => ({ status: 404 })));
     await TestBed.configureTestingModule({
@@ -342,7 +343,7 @@ describe('JobDetailComponent list paging', () => {
       expect(fixture.nativeElement.querySelector('app-dependency-editor')).not.toBeNull();
       expect(api.dependencyOverrides).toHaveBeenCalledOnceWith('job-1');
       fixture.detectChanges();
-      expect(fixture.nativeElement.querySelectorAll('fieldset').length).toBe(1);
+      expect(fixture.nativeElement.querySelectorAll('app-dependency-editor fieldset').length).toBe(1);
       fixture.componentInstance.saveCorrections();
       fixture.detectChanges();
       expect(api.rerun).toHaveBeenCalledOnceWith('job-1');
@@ -405,6 +406,48 @@ describe('JobDetailComponent list paging', () => {
       await new Promise(r => setTimeout(r, 25));   // the blob body is read asynchronously
       expect(fixture.componentInstance.error()).toContain('REPORT_NOT_READY');
       expect(fixture.componentInstance.busy()).toBeFalse();
+      fixture.destroy();
+    });
+  });
+
+  describe('Project download reports choice', () => {
+    function createDone(): ComponentFixture<JobDetailComponent> {
+      address = new FakeAddress({});
+      routeStub.queryParamMap = address.params$;
+      address.install(TestBed.inject(Router));
+      const fixture = TestBed.createComponent(JobDetailComponent);
+      fixture.componentInstance.job.set({ ...completedJob, status: 'COMPLETED' });
+      fixture.detectChanges();
+      return fixture;
+    }
+    const button = (f: ComponentFixture<JobDetailComponent>) =>
+      (Array.from(f.nativeElement.querySelectorAll('.actions button')) as HTMLButtonElement[]).find(b => b.textContent?.includes('Download project'))!;
+
+    it('includes the reports by default', () => {
+      spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+      spyOn(URL, 'createObjectURL').and.returnValue('blob:x');
+      spyOn(URL, 'revokeObjectURL');
+      const fixture = createDone();
+      const radios = fixture.nativeElement.querySelectorAll('input[name="dlreports"]') as NodeListOf<HTMLInputElement>;
+      expect(radios.length).toBe(2);
+      expect(radios[0].checked).toBeTrue();
+      button(fixture).click();
+      expect(api.download).toHaveBeenCalledOnceWith('job-1', true);
+      fixture.destroy();
+    });
+
+    it('asks the server to leave the reports out when excluded', () => {
+      spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+      spyOn(URL, 'createObjectURL').and.returnValue('blob:x');
+      spyOn(URL, 'revokeObjectURL');
+      const fixture = createDone();
+      const radios = fixture.nativeElement.querySelectorAll('input[name="dlreports"]') as NodeListOf<HTMLInputElement>;
+      radios[1].click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.includeReports()).toBeFalse();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('README in the project still refers to the reports');
+      button(fixture).click();
+      expect(api.download).toHaveBeenCalledOnceWith('job-1', false);
       fixture.destroy();
     });
   });

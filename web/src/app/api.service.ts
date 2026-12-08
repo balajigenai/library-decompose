@@ -118,6 +118,8 @@ export class ApiService {
   previousRun(id: string) { return this.http.get<PreviousRun>(`${this.base}/${id}/previous-run`); }
   cancel(id: string) { return this.http.post<any>(`${this.base}/${id}/cancel`, {}); }
   jobReport(id: string, format: 'html' | 'json') { return this.http.get(`${this.base}/${id}/report`, { params: { format }, responseType: 'blob' }); }
-  download(id: string) { return this.http.get(`${this.base}/${id}/download`, { responseType: 'blob' }); }
+  download(id: string, reports = true) {
+    return this.http.get(`${this.base}/${id}/download`, { params: reports ? {} : { reports: false }, responseType: 'blob' });
+  }
 
 }

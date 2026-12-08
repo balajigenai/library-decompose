@@ -34,7 +34,7 @@ button.link { border:0; background:none; color:var(--accent); padding:0; }
 .badge.bad { background:var(--bad-bg); color:var(--bad); } .badge.neutral { background:var(--neu-bg); color:var(--muted); }
 .tbl { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; display:block; overflow-x:auto; }
 .tbl th, .tbl td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; } .tbl th { font-size:.8rem; color:var(--muted); }
-.head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start; } .actions { display:flex; gap:8px; }
+.head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start; } .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .actions .dl-options { margin:0; max-width:22rem; } .actions .dl-options p { margin:6px 0 2px; }
 .steps { display:flex; flex-wrap:wrap; gap:6px; list-style:none; padding:0; margin:14px 0 8px; }
 .steps li { padding:3px 10px; border:1px solid var(--line); border-radius:12px; font-size:.78rem; color:var(--muted); text-transform:capitalize; }
 .steps li.done { background:var(--ok-bg); color:var(--ok); border-color:transparent; } .steps li.now { border-color:var(--accent); color:var(--accent); font-weight:700; }

@@ -38,6 +38,12 @@ const CLASS_STATUSES = ['SUCCESS', 'PARTIAL', 'FAILED', 'MISSING'];
             <button type="button" (click)="downloadReport('json')" [disabled]="busy()">Report (JSON)</button>
           }
           @if (j.status === 'COMPLETED' || j.status === 'PARTIAL_SUCCESS') {
+            <fieldset class="dl-options">
+              <legend class="small">Project download</legend>
+              <label class="check"><input type="radio" name="dlreports" [checked]="includeReports()" (change)="includeReports.set(true)" /> Include reports (reports/ folder)</label>
+              <label class="check"><input type="radio" name="dlreports" [checked]="!includeReports()" (change)="includeReports.set(false)" /> Exclude reports</label>
+              @if (!includeReports()) { <p class="small muted">The README in the project still refers to the reports; the Report buttons give them separately.</p> }
+            </fieldset>
             <button class="primary" (click)="download()" [disabled]="busy()">Download project (.zip)</button>
           }
         </div>
@@ -316,6 +322,7 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   stageHistory = signal<StageItem[] | null>(null);
   auditItems = signal<AuditItem[] | null>(null);
   confirmDelete = signal(false);
+  includeReports = signal(true);     // project download: keep the reports/ folder (default) or leave it out
   previousRun = signal<PreviousRun | null>(null);
   editing = signal(false);
   editorSeed = signal<{ item: DependencyItem } | null>(null);
@@ -525,11 +532,12 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   download() {
     this.busy.set(true);
     this.error.set('');
-    this.api.download(this.id).subscribe({
+    const reports = this.includeReports();
+    this.api.download(this.id, reports).subscribe({
       next: blob => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url; a.download = `${this.id}-reconstructed.zip`; a.click();
+        a.href = url; a.download = `${this.id}-reconstructed${reports ? '' : '-no-reports'}.zip`; a.click();
         URL.revokeObjectURL(url);
         this.busy.set(false);
       },
