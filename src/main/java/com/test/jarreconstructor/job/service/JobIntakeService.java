@@ -41,13 +41,23 @@ public class JobIntakeService {
 
     public ReconstructionJob submit(String owner, String idempotencyKey, MultipartFile file, JobOptions o,
                                     String licenseBasis, String approvalReference) throws IOException {
-        return submit(owner, idempotencyKey, file, o, licenseBasis, approvalReference, null);
+        return submit(owner, idempotencyKey, file, o, licenseBasis, approvalReference, null, null);
     }
 
-    /** {@code renameMapping}: optional JSON mapping file, applied automatically once the job has finished. */
     public ReconstructionJob submit(String owner, String idempotencyKey, MultipartFile file, JobOptions o,
                                     String licenseBasis, String approvalReference, MultipartFile renameMapping) throws IOException {
+        return submit(owner, idempotencyKey, file, o, licenseBasis, approvalReference, renameMapping, null);
+    }
+
+    /**
+     * {@code renameMapping}: optional JSON mapping file, applied automatically once the job has finished.
+     * {@code parentPoms}: optional parent or BOM poms that help resolve dependency versions the embedded pom leaves open.
+     */
+    public ReconstructionJob submit(String owner, String idempotencyKey, MultipartFile file, JobOptions o,
+                                    String licenseBasis, String approvalReference, MultipartFile renameMapping,
+                                    List<MultipartFile> parentPoms) throws IOException {
         byte[] mappingJson = readMapping(renameMapping);
+        List<byte[]> poms = readPoms(parentPoms);
         String strategy = o.decompilerStrategy() == null ? "AUTO" : o.decompilerStrategy().toUpperCase(Locale.ROOT);
         if (!STRATEGIES.contains(strategy))
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_STRATEGY", "decompilerStrategy must be one of " + STRATEGIES);
@@ -78,6 +88,11 @@ public class JobIntakeService {
             throw e;
         }
 
+        if (!poms.isEmpty()) {
+            Path dir = storage.jobDir(publicId).resolve("supplied-poms");
+            Files.createDirectories(dir);
+            for (int i = 0; i < poms.size(); i++) Files.write(dir.resolve("pom-" + (i + 1) + ".xml"), poms.get(i));
+        }
         if (mappingJson != null) {
             Path pending = storage.jobDir(publicId).resolve(com.test.jarreconstructor.rename.RenameService.PENDING_FILE);
             Files.createDirectories(pending.getParent());
@@ -114,6 +129,27 @@ public class JobIntakeService {
     }
 
     private static final long MAX_MAPPING_BYTES = 256 * 1024;
+    private static final int MAX_PARENT_POMS = 10;
+    private static final long MAX_PARENT_POM_BYTES = 2_000_000;
+
+    /** Checks the optional parent/BOM poms before anything is stored. File names are never used as paths. */
+    private static List<byte[]> readPoms(List<MultipartFile> files) throws IOException {
+        if (files == null) return List.of();
+        List<byte[]> out = new java.util.ArrayList<>();
+        for (MultipartFile f : files) {
+            if (f == null || f.isEmpty()) continue;
+            if (out.size() >= MAX_PARENT_POMS)
+                throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PARENT_POM", "At most " + MAX_PARENT_POMS + " parent or BOM poms can be uploaded");
+            if (f.getSize() > MAX_PARENT_POM_BYTES)
+                throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PARENT_POM", "Pom file #" + (out.size() + 1) + " is larger than 2 MB");
+            byte[] raw = f.getBytes();
+            if (com.test.jarreconstructor.reconstruction.pom.ManagedVersions.coordinatesOf(raw) == null)
+                throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_PARENT_POM", "Pom file #" + (out.size() + 1)
+                        + " is not a usable pom: it needs a <project> with artifactId, groupId and version (or a parent that gives them), written as plain values");
+            out.add(raw);
+        }
+        return out;
+    }
 
     /** Reads and checks the optional rename mapping before anything is stored; a bad mapping is a 400, not a failed job later. */
     private static byte[] readMapping(MultipartFile f) throws IOException {

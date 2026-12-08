@@ -99,12 +99,13 @@ public class JobController {
             @RequestParam(required = false) String licenseBasis,
             @RequestParam(required = false) String approvalReference,
             @RequestPart(value = "renameMapping", required = false) MultipartFile renameMapping,
+            @RequestPart(value = "parentPoms", required = false) List<MultipartFile> parentPoms,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest req) throws IOException {
         String owner = owners.resolve(req);
         ReconstructionJob j = intake.submit(owner, idempotencyKey, file,
                 new JobOptions(decompilerStrategy, buildTool, validationEnabled, fallbackEnabled, includeNestedJars, repair, maxRepairClasses),
-                licenseBasis, approvalReference, renameMapping);
+                licenseBasis, approvalReference, renameMapping, parentPoms);
         AUDIT.info("event=JOB_CREATED owner={} job={} sha256={} basis={} approval={}", owner, j.jobId, j.fileChecksum,
                 j.licenseBasis, j.approvalReference);
         audit.record(owner, j.jobId, "JOB_CREATED", "sha256=" + j.fileChecksum + " file=" + j.originalFilename + " basis=" + j.licenseBasis

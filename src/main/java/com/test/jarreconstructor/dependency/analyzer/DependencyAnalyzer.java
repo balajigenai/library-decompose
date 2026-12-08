@@ -37,8 +37,17 @@ public class DependencyAnalyzer {
         this.jdeps = jdeps;
     }
 
+    /**
+     * {@code suppliedPomsDir}: parent or BOM poms uploaded with the JAR (may be null or missing). {@code repo}: the approved local
+     * repository, where parent poms are also looked up (may be null).
+     */
     public record Input(Path jar, JarLayout layout, List<ClassMetadata> classes, List<NestedJar> nested, Path classesDir,
-                        Path logFile, BooleanSupplier cancelled) {}
+                        Path logFile, BooleanSupplier cancelled, Path suppliedPomsDir, Path repo) {
+        public Input(Path jar, JarLayout layout, List<ClassMetadata> classes, List<NestedJar> nested, Path classesDir,
+                     Path logFile, BooleanSupplier cancelled) {
+            this(jar, layout, classes, nested, classesDir, logFile, cancelled, null, null);
+        }
+    }
 
     /** Mutable working record. */
     private static final class Dep {
@@ -53,6 +62,14 @@ public class DependencyAnalyzer {
         String fileArtifact, fileVersion;
         int classCount;
         int usedBy;
+    }
+
+    private static java.util.Map<String, Path> suppliedIndex(Path dir) throws IOException {
+        if (dir == null || !java.nio.file.Files.isDirectory(dir)) return java.util.Map.of();
+        try (var s = java.nio.file.Files.list(dir)) {
+            return com.test.jarreconstructor.reconstruction.pom.ManagedVersions.index(
+                    s.filter(f -> f.getFileName().toString().endsWith(".xml")).sorted().toList());
+        }
     }
 
     public DependencyReport analyze(Input in) throws IOException {
@@ -70,7 +87,25 @@ public class DependencyAnalyzer {
             main = pickMain(embedded, in.jar().getFileName().toString());
             if (main != null) {
                 String wanted = "META-INF/maven/" + main.groupId() + "/" + main.artifactId() + "/pom.xml";
-                if (in.layout().embeddedPomXmlEntries().contains(wanted)) pomDeps = EmbeddedMetadataReader.readDependencies(zf, wanted);
+                if (in.layout().embeddedPomXmlEntries().contains(wanted)) {
+                    com.test.jarreconstructor.reconstruction.pom.ManagedVersions inherited = null;
+                    EmbeddedMetadataReader.ParentRef pr = EmbeddedMetadataReader.readParent(zf, wanted);
+                    if (pr != null) {
+                        String key = pr.groupId() + ":" + pr.artifactId() + ":" + pr.version();
+                        java.util.Map<String, Path> supplied = suppliedIndex(in.suppliedPomsDir());
+                        inherited = com.test.jarreconstructor.reconstruction.pom.ManagedVersions.load(in.repo(), supplied,
+                                pr.groupId(), pr.artifactId(), pr.version());
+                        if (inherited.available())
+                            notes.add("Versions the embedded pom leaves out are taken from its parent " + key + " ("
+                                    + (supplied.containsKey(key) ? "supplied with the upload" : "approved repository") + ", "
+                                    + inherited.size() + " managed entries).");
+                        else
+                            notes.add("The embedded pom's parent " + key + " is not available (not uploaded with the JAR and not in the approved "
+                                    + "repository). Dependencies whose versions it manages keep no version. Upload the parent pom, and any BOM it imports, with the JAR.");
+                        notes.addAll(inherited.notes());
+                    }
+                    pomDeps = EmbeddedMetadataReader.readDependencies(zf, wanted, inherited);
+                }
             }
         }
         if (embedded.size() > 1) notes.add("Multiple embedded Maven coordinates (" + embedded.size() + "): the archive may be shaded.");
@@ -188,7 +223,8 @@ public class DependencyAnalyzer {
                 d.g = pd.groupId(); d.a = pd.artifactId(); d.v = pd.version(); d.type = "EXTERNAL"; d.scope = pd.scope();
                 d.method = "EMBEDDED_POM"; d.confidence = CONFIRMED;
                 d.evidence = "declared in embedded pom (scope " + pd.scope() + (pd.optional() ? ", optional" : "") + ")"
-                        + (pd.version() == null ? "; version not resolvable from the embedded pom" : "");
+                        + (pd.version() == null ? "; version not resolvable from the embedded pom"
+                           : pd.versionFrom() != null ? "; version " + pd.version() + " taken from " + pd.versionFrom() : "");
                 deps.put("E|" + d.g + ":" + d.a, d);
             }
         }

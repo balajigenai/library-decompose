@@ -16,7 +16,15 @@ import com.test.jarreconstructor.dependency.model.DependencyReport.EmbeddedCoord
 
 /** Reads META-INF/maven pom.properties and pom.xml embedded by Maven builds. XML is parsed without DTDs/entities. */
 public final class EmbeddedMetadataReader {
-    public record PomDependency(String groupId, String artifactId, String version, String scope, boolean optional) {}
+    /** {@code versionFrom} says where a version came from when it was not written in the dependency itself (else null). */
+    public record PomDependency(String groupId, String artifactId, String version, String scope, boolean optional, String versionFrom) {
+        public PomDependency(String groupId, String artifactId, String version, String scope, boolean optional) {
+            this(groupId, artifactId, version, scope, optional, null);
+        }
+    }
+
+    /** The {@code <parent>} of an embedded pom. */
+    public record ParentRef(String groupId, String artifactId, String version) {}
 
     private static final Pattern PROP = Pattern.compile("\\$\\{([^}]+)}");
 
@@ -36,20 +44,49 @@ public final class EmbeddedMetadataReader {
         return out;
     }
 
+    /** The parent coordinates of an embedded pom, or null when it has none or they are not plain values. */
+    public static ParentRef readParent(ZipFile zf, String pomEntry) {
+        ZipEntry e = zf.getEntry(pomEntry);
+        if (e == null || e.getSize() > 2_000_000) return null;
+        try (InputStream in = zf.getInputStream(e)) {
+            Element root = secureParse(in).getDocumentElement();
+            for (Element parent : children(root, "parent")) {
+                String g = text(parent, "groupId"), a = text(parent, "artifactId"), v = text(parent, "version");
+                if (g != null && a != null && v != null && !v.contains("${")) return new ParentRef(g, a, v);
+            }
+            return null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static Document secureParse(InputStream in) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        f.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        f.setXIncludeAware(false);
+        f.setExpandEntityReferences(false);
+        return f.newDocumentBuilder().parse(in);
+    }
+
     public static List<PomDependency> readDependencies(ZipFile zf, String pomEntry) {
+        return readDependencies(zf, pomEntry, null);
+    }
+
+    /**
+     * Declared dependencies of an embedded pom. Properties not defined in the pom itself come from {@code inherited} (its parent chain),
+     * and a dependency written without a version takes it from the pom's own dependencyManagement, then from {@code inherited}.
+     * Anything still unknown stays null: nothing is guessed.
+     */
+    public static List<PomDependency> readDependencies(ZipFile zf, String pomEntry, com.test.jarreconstructor.reconstruction.pom.ManagedVersions inherited) {
         ZipEntry e = zf.getEntry(pomEntry);
         if (e == null || e.getSize() > 2_000_000) return List.of();
         try (InputStream in = zf.getInputStream(e)) {
-            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-            f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            f.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            f.setXIncludeAware(false);
-            f.setExpandEntityReferences(false);
-            Document d = f.newDocumentBuilder().parse(in);
-            Element root = d.getDocumentElement();
+            Element root = secureParse(in).getDocumentElement();
 
             Map<String, String> props = new HashMap<>();
+            if (inherited != null && inherited.available()) props.putAll(inherited.properties());
             for (Element ps : children(root, "properties"))
                 for (Node n = ps.getFirstChild(); n != null; n = n.getNextSibling())
                     if (n instanceof Element pe) props.put(pe.getTagName(), pe.getTextContent().trim());
@@ -62,12 +99,27 @@ public final class EmbeddedMetadataReader {
             if (groupId != null) props.put("project.groupId", groupId);
             if (version != null) props.put("project.version", version);
 
+            Map<String, String> ownManaged = new HashMap<>();
+            for (Element dm : children(root, "dependencyManagement"))
+                for (Element ds : children(dm, "dependencies"))
+                    for (Element dep : children(ds, "dependency")) {
+                        String mg = resolve(text(dep, "groupId"), props), ma = resolve(text(dep, "artifactId"), props), mv = resolve(text(dep, "version"), props);
+                        String type = text(dep, "type");
+                        if (mg != null && ma != null && mv != null && (type == null || type.equals("jar")) && text(dep, "classifier") == null)
+                            ownManaged.putIfAbsent(mg + ":" + ma, mv);
+                    }
+
             List<PomDependency> out = new ArrayList<>();
             for (Element ds : children(root, "dependencies"))
                 for (Element dep : children(ds, "dependency")) {
                     String scope = text(dep, "scope");
-                    out.add(new PomDependency(resolve(text(dep, "groupId"), props), resolve(text(dep, "artifactId"), props),
-                            resolve(text(dep, "version"), props), scope == null ? "compile" : scope, "true".equals(text(dep, "optional"))));
+                    String g = resolve(text(dep, "groupId"), props), a = resolve(text(dep, "artifactId"), props);
+                    String v = resolve(text(dep, "version"), props), from = null;
+                    if (v == null && text(dep, "version") == null && g != null && a != null) {
+                        if (ownManaged.containsKey(g + ":" + a)) { v = ownManaged.get(g + ":" + a); from = "this pom's dependencyManagement"; }
+                        else if (inherited != null && inherited.versionOf(g, a).isPresent()) { v = inherited.versionOf(g, a).get(); from = "the parent pom"; }
+                    }
+                    out.add(new PomDependency(g, a, v, scope == null ? "compile" : scope, "true".equals(text(dep, "optional")), from));
                 }
             return out;
         } catch (Exception ex) {

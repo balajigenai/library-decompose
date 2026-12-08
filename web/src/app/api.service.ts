@@ -71,7 +71,7 @@ export class ApiService {
   private http = inject(HttpClient);
   private base = '/api/v1/jobs';
 
-  create(file: File, o: UploadOptions, idempotencyKey: string, renameMapping?: File | null): Observable<JobCreated> {
+  create(file: File, o: UploadOptions, idempotencyKey: string, renameMapping?: File | null, parentPoms?: File[]): Observable<JobCreated> {
     const f = new FormData();
     f.append('file', file, file.name);
     f.append('decompilerStrategy', o.decompilerStrategy);
@@ -84,6 +84,7 @@ export class ApiService {
     if (o.licenseBasis) f.append('licenseBasis', o.licenseBasis);
     if (o.approvalReference) f.append('approvalReference', o.approvalReference);
     if (renameMapping) f.append('renameMapping', renameMapping, renameMapping.name);
+    for (const p of parentPoms ?? []) f.append('parentPoms', p, p.name);
     return this.http.post<JobCreated>(this.base, f, { headers: { 'Idempotency-Key': idempotencyKey } });
   }
   list(page: number, size = 20, status = '', q = '') {

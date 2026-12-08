@@ -61,3 +61,35 @@ describe('ApiService report download', () => {
     http.verify();
   });
 });
+
+describe('ApiService upload parts', () => {
+  const opts = { decompilerStrategy: 'AUTO', buildTool: 'MAVEN', validationEnabled: true, fallbackEnabled: true, includeNestedJars: true,
+    repair: true, maxRepairClasses: 0, licenseBasis: '', approvalReference: '' };
+  let api: ApiService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    api = TestBed.inject(ApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('sends every parent pom as its own parentPoms part', () => {
+    const jar = new File(['x'], 'a.jar');
+    const poms = [new File(['<project/>'], 'parent.xml'), new File(['<project/>'], 'bom.xml')];
+    api.create(jar, opts, 'k', null, poms).subscribe();
+    const req = http.expectOne('/api/v1/jobs');
+    const body = req.request.body as FormData;
+    expect(body.getAll('parentPoms').length).toBe(2);
+    expect(body.has('renameMapping')).toBeFalse();
+    req.flush({});
+  });
+
+  it('sends no pom parts when none were chosen', () => {
+    api.create(new File(['x'], 'a.jar'), opts, 'k').subscribe();
+    const req = http.expectOne('/api/v1/jobs');
+    expect((req.request.body as FormData).has('parentPoms')).toBeFalse();
+    req.flush({});
+  });
+});

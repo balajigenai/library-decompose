@@ -124,4 +124,44 @@ class ManagedVersionsTest {
         assertEquals("why", ManagedVersions.none("why").notes().get(0));
         assertFalse(ManagedVersions.load(null, "g", "a", "1").available());
     }
+
+    @Test void suppliedPomsAreUsedWithoutAnyRepository() throws Exception {
+        Path dir = Files.createTempDirectory("supplied");
+        Path parent = dir.resolve("parent.xml");
+        Files.writeString(parent, "<project><modelVersion>4.0.0</modelVersion><groupId>org.acme</groupId><artifactId>acme-parent</artifactId><version>7</version>"
+                + "<properties><lib.version>3.1</lib.version></properties>"
+                + "<dependencyManagement><dependencies>" + dep("org.lib", "lib", "${lib.version}") + "</dependencies></dependencyManagement></project>");
+        Path unrelated = dir.resolve("broken.xml");
+        Files.writeString(unrelated, "<not-a-pom/>");
+        var index = ManagedVersions.index(java.util.List.of(parent, unrelated));
+        assertEquals(java.util.Set.of("org.acme:acme-parent:7"), index.keySet());
+        ManagedVersions m = ManagedVersions.load(null, index, "org.acme", "acme-parent", "7");
+        assertTrue(m.available(), m.notes().toString());
+        assertEquals("3.1", m.versionOf("org.lib", "lib").orElse(null));
+        assertEquals("3.1", m.properties().get("lib.version"));
+    }
+
+    @Test void suppliedChildFindsItsParentInTheRepositoryAndTellsWhenItIsMissing() throws Exception {
+        Path repo = Files.createTempDirectory("repo");
+        pom(repo, "org.acme", "acme-parent", "7", "<groupId>org.acme</groupId><artifactId>acme-parent</artifactId><version>7</version>"
+                + "<dependencyManagement><dependencies>" + dep("org.lib", "lib", "3.1") + "</dependencies></dependencyManagement>");
+        Path dir = Files.createTempDirectory("supplied");
+        Path child = dir.resolve("child.xml");
+        Files.writeString(child, "<project><parent><groupId>org.acme</groupId><artifactId>acme-parent</artifactId><version>7</version></parent><artifactId>child</artifactId></project>");
+        var index = ManagedVersions.index(java.util.List.of(child));
+        assertTrue(index.containsKey("org.acme:child:7"));
+        assertEquals("3.1", ManagedVersions.load(repo, index, "org.acme", "child", "7").versionOf("org.lib", "lib").orElse(null));
+        ManagedVersions missing = ManagedVersions.load(repo, index, "org.acme", "nothing", "1");
+        assertFalse(missing.available());
+        assertTrue(missing.notes().get(0).contains("org.acme:nothing:1"));
+    }
+
+    @Test void coordinatesOfRejectsAnythingThatIsNotAUsablePom() {
+        assertEquals("g:a:1", ManagedVersions.coordinatesOf("<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>".getBytes()));
+        assertEquals("g:a:2", ManagedVersions.coordinatesOf("<project><parent><groupId>g</groupId><artifactId>p</artifactId><version>2</version></parent><artifactId>a</artifactId></project>".getBytes()));
+        assertNull(ManagedVersions.coordinatesOf("<project><artifactId>a</artifactId></project>".getBytes()));
+        assertNull(ManagedVersions.coordinatesOf("<project><groupId>g</groupId><artifactId>a</artifactId><version>${revision}</version></project>".getBytes()));
+        assertNull(ManagedVersions.coordinatesOf("not xml".getBytes()));
+        assertNull(ManagedVersions.coordinatesOf("<!DOCTYPE project [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><project/>".getBytes()));
+    }
 }

@@ -30,23 +30,63 @@ public final class ManagedVersions {
     private static final Pattern PROP = Pattern.compile("\\$\\{([^}]+)}");
 
     private final Map<String, String> versions;
+    private final Map<String, String> props;
     private final List<String> notes;
     private final boolean available;
 
-    private ManagedVersions(Map<String, String> versions, List<String> notes, boolean available) {
-        this.versions = versions; this.notes = List.copyOf(notes); this.available = available;
+    private ManagedVersions(Map<String, String> versions, Map<String, String> props, List<String> notes, boolean available) {
+        this.versions = versions; this.props = props; this.notes = List.copyOf(notes); this.available = available;
     }
 
     /** Nothing is managed or known; {@code why} becomes the only note. */
-    public static ManagedVersions none(String why) { return new ManagedVersions(Map.of(), List.of(why), false); }
+    public static ManagedVersions none(String why) { return new ManagedVersions(Map.of(), Map.of(), List.of(why), false); }
 
     /** Loads the managed versions of the given pom (normally the Boot parent) from the repository. */
     public static ManagedVersions load(Path repo, String groupId, String artifactId, String version) {
+        return load(repo, Map.of(), groupId, artifactId, version);
+    }
+
+    /**
+     * Like {@link #load(Path, String, String, String)}, but poms in {@code supplied} (keyed {@code group:artifact:version}, see
+     * {@link #index(List)}) are used before the repository. This is how parent and BOM poms uploaded with a JAR take part.
+     */
+    public static ManagedVersions load(Path repo, Map<String, Path> supplied, String groupId, String artifactId, String version) {
         List<String> notes = new ArrayList<>();
-        if (repo == null) return none("No approved repository is configured");
-        Model m = read(repo, groupId, artifactId, version, 0, new HashSet<>(), notes);
-        if (m == null) return new ManagedVersions(Map.of(), notes, false);
-        return new ManagedVersions(m.managed, notes, true);
+        if (repo == null && supplied.isEmpty()) return none("No approved repository is configured and no pom was supplied");
+        Model m = read(repo, supplied, groupId, artifactId, version, 0, new HashSet<>(), notes);
+        if (m == null) return new ManagedVersions(Map.of(), Map.of(), notes, false);
+        return new ManagedVersions(m.managed, m.props, notes, true);
+    }
+
+    /** The properties visible to the loaded pom (own, then inherited); empty when nothing was loaded. */
+    public Map<String, String> properties() { return props; }
+
+    /** {@code group:artifact:version} of a pom file's own coordinates (the parent's fill in what it leaves out), or null when unusable. */
+    public static String coordinatesOf(byte[] pom) {
+        try (var in = new java.io.ByteArrayInputStream(pom)) {
+            Element root = parse(in);
+            if (!"project".equals(root.getTagName())) return null;
+            Element parent = child(root, "parent");
+            String g = text(root, "groupId"), v = text(root, "version"), a = text(root, "artifactId");
+            if (parent != null) { if (g == null) g = text(parent, "groupId"); if (v == null) v = text(parent, "version"); }
+            if (g == null || a == null || v == null || g.contains("${") || a.contains("${") || v.contains("${")) return null;
+            return g + ":" + a + ":" + v;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Index of pom files by their coordinates; unreadable files are left out. */
+    public static Map<String, Path> index(List<Path> files) {
+        Map<String, Path> out = new LinkedHashMap<>();
+        for (Path f : files) {
+            try {
+                if (Files.size(f) > MAX_POM_BYTES) continue;
+                String c = coordinatesOf(Files.readAllBytes(f));
+                if (c != null) out.putIfAbsent(c, f);
+            } catch (IOException ignored) { }
+        }
+        return out;
     }
 
     /** True when the requested pom was found and read. */
@@ -67,20 +107,23 @@ public final class ManagedVersions {
         final Map<String, String> managed = new LinkedHashMap<>();
     }
 
-    private static Model read(Path repo, String g, String a, String v, int depth, Set<String> visiting, List<String> notes) {
+    private static Model read(Path repo, Map<String, Path> supplied, String g, String a, String v, int depth, Set<String> visiting, List<String> notes) {
         String key = g + ":" + a + ":" + v;
         if (depth > MAX_DEPTH) { notes.add("Stopped reading at " + key + ": too many levels of parents or imports"); return null; }
         if (!visiting.add(key)) { notes.add("Circular parent or import at " + key); return null; }
         try {
-            Path f = repo.resolve(g.replace('.', '/')).resolve(a).resolve(v).resolve(a + "-" + v + ".pom");
-            if (!Files.isRegularFile(f) || Files.size(f) > MAX_POM_BYTES) { notes.add("Not in the approved repository: " + key); return null; }
+            Path f = supplied.get(key);
+            if (f == null && repo != null) f = repo.resolve(g.replace('.', '/')).resolve(a).resolve(v).resolve(a + "-" + v + ".pom");
+            if (f == null || !Files.isRegularFile(f) || Files.size(f) > MAX_POM_BYTES) {
+                notes.add("Not supplied and not in the approved repository: " + key); return null;
+            }
             Element root = parse(f);
             Element parent = child(root, "parent");
             Model parentModel = null;
             String pg = null, pv = null;
             if (parent != null) {
                 pg = text(parent, "groupId"); String pa = text(parent, "artifactId"); pv = text(parent, "version");
-                if (pg != null && pa != null && pv != null) parentModel = read(repo, pg, pa, pv, depth + 1, visiting, notes);
+                if (pg != null && pa != null && pv != null) parentModel = read(repo, supplied, pg, pa, pv, depth + 1, visiting, notes);
             }
             Model m = new Model();
             if (parentModel != null) m.props.putAll(parentModel.props);
@@ -104,7 +147,7 @@ public final class ManagedVersions {
                     if (dg == null || da == null || dv == null) continue;
                     String type = text(dep, "type"), scope = text(dep, "scope");
                     if ("import".equals(scope) && "pom".equals(type)) {
-                        Model im = read(repo, dg, da, dv, depth + 1, visiting, notes);
+                        Model im = read(repo, supplied, dg, da, dv, depth + 1, visiting, notes);
                         if (im != null) im.managed.forEach(imported::putIfAbsent);     // the first import wins
                         continue;
                     }
@@ -125,16 +168,18 @@ public final class ManagedVersions {
     }
 
     private static Element parse(Path f) throws Exception {
+        try (var in = Files.newInputStream(f)) { return parse(in); }
+    }
+
+    private static Element parse(java.io.InputStream in) throws Exception {
         DocumentBuilderFactory fac = DocumentBuilderFactory.newInstance();
         fac.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         fac.setFeature("http://xml.org/sax/features/external-general-entities", false);
         fac.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         fac.setXIncludeAware(false);
         fac.setExpandEntityReferences(false);
-        try (var in = Files.newInputStream(f)) {
-            Document d = fac.newDocumentBuilder().parse(in);
-            return d.getDocumentElement();
-        }
+        Document d = fac.newDocumentBuilder().parse(in);
+        return d.getDocumentElement();
     }
 
     private static List<Element> children(Element e, String tag) {

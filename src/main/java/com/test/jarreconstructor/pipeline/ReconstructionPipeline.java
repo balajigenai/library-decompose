@@ -177,7 +177,7 @@ public class ReconstructionPipeline {
         // ============ RESOLVING_DEPENDENCIES
         hooks.stage(JobStatus.RESOLVING_DEPENDENCIES, 65);
         DependencyReport depReport = dependencyAnalyzer.analyze(new DependencyAnalyzer.Input(req.jar(), layout, classes,
-                ex.nestedJars(), classesDir, logs.resolve("jdeps.log"), cancelled));
+                ex.nestedJars(), classesDir, logs.resolve("jdeps.log"), cancelled, req.jobDir().resolve("supplied-poms"), maven.repo()));
         List<DependencyRecord> analysed = depReport.dependencies();
         try {
             List<com.test.jarreconstructor.dependency.model.DependencyOverrides.Override> fixes =

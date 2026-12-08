@@ -62,6 +62,13 @@ import { ApiService, UploadOptions, errorText } from './api.service';
       </fieldset>
 
       <fieldset>
+        <legend>Parent pom (optional)</legend>
+        <label for="pp">Parent or BOM pom files (.xml / .pom) <span class="muted small">help fill in dependency versions that the JAR's own pom inherits from a parent</span></label>
+        <input id="pp" type="file" multiple accept=".xml,.pom,application/xml,text/xml" (change)="pickPoms($any($event.target).files)" />
+        @if (poms().length) { <p class="small">{{ poms().length }} pom file(s) will be used: {{ pomNames() }}. Add the parent first and any BOM it imports.</p> }
+      </fieldset>
+
+      <fieldset>
         <legend>Rename (optional)</legend>
         <label for="rm">Rename mapping file (.json) <span class="muted small">applied automatically when the job has finished; the original result is kept</span></label>
         <input id="rm" type="file" accept=".json,application/json" (change)="pickMapping($any($event.target).files?.[0])" />
@@ -81,6 +88,7 @@ export class UploadComponent {
   busy = signal(false);
   error = signal('');
   mapping = signal<File | null>(null);
+  poms = signal<File[]>([]);
   // one key per form session: a double click or retry after a timeout returns the same job
   private key = crypto.randomUUID();
   o: UploadOptions = { decompilerStrategy: 'AUTO', buildTool: 'MAVEN', validationEnabled: true, fallbackEnabled: true,
@@ -92,6 +100,14 @@ export class UploadComponent {
     if (!f.name.toLowerCase().endsWith('.jar')) { this.error.set('Only .jar files are accepted.'); return; }
     this.file.set(f);
     this.key = crypto.randomUUID();
+  }
+  pomNames() { return this.poms().map(p => p.name).join(', '); }
+  pickPoms(list?: FileList | null) {
+    this.error.set('');
+    const files = Array.from(list ?? []);
+    if (files.length > 10) { this.error.set('At most 10 parent or BOM poms can be added.'); return; }
+    if (files.some(f => f.size > 2_000_000)) { this.error.set('Each pom file must be smaller than 2 MB.'); return; }
+    this.poms.set(files);
   }
   pickMapping(f?: File | null) {
     this.error.set('');
@@ -106,7 +122,7 @@ export class UploadComponent {
     if (!f || this.busy()) return;
     this.busy.set(true);
     this.error.set('');
-    this.api.create(f, this.o, this.key, this.mapping()).subscribe({
+    this.api.create(f, this.o, this.key, this.mapping(), this.poms()).subscribe({
       next: j => { this.router.navigate(['/jobs', j.jobId]); },
       error: e => { this.error.set(errorText(e)); this.busy.set(false); }
     });
